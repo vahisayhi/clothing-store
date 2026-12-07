@@ -17,6 +17,9 @@ BEGIN
         UNION ALL SELECT 1 FROM "ProductImages" UNION ALL SELECT 1 FROM "ProductVariants"
         UNION ALL SELECT 1 FROM "Carts" UNION ALL SELECT 1 FROM "CartItems"
         UNION ALL SELECT 1 FROM "Orders" UNION ALL SELECT 1 FROM "OrderItems"
+        UNION ALL SELECT 1 FROM "Styles" UNION ALL SELECT 1 FROM "ProductStyles"
+        UNION ALL SELECT 1 FROM "SavedOutfits" UNION ALL SELECT 1 FROM "SavedOutfitItems"
+        UNION ALL SELECT 1 FROM "OrderStatusHistories"
     ) THEN
         RAISE EXCEPTION 'Seed requires empty business tables. Existing data was not changed.';
     END IF;

@@ -2,11 +2,11 @@
 
 ## 1. Overview
 
-The Clothing Store database supports user accounts, role-based access, product categories, products, product images, size/color variants, shopping carts and orders.
+The Clothing Store database supports user accounts, role-based access, product categories, products, product images, size/color variants, shopping carts, orders, order status history, and Mix & Match outfit planning.
 
 - Database: PostgreSQL
 - ORM: Prisma
-- Design status: Week 1 draft for team review
+- Design status: v1.1 additive implementation for team review; original 10 tables retained, 5 tables added
 
 ## 2. Entity Relationship Diagram
 
@@ -14,7 +14,7 @@ The Clothing Store database supports user accounts, role-based access, product c
 
 PK = Primary Key, FK = Foreign Key, UQ = Unique constraint.
 
-## 3. Database Tables
+## 3. Database Tables (15 business tables)
 
 ### 3.1 Roles
 
@@ -52,6 +52,8 @@ Stores clothing categories.
 | name | VARCHAR(100) | NOT NULL, UNIQUE |
 | description | TEXT | Optional |
 | createdAt | TIMESTAMP | NOT NULL, default current timestamp |
+| slug | VARCHAR(200) | Optional, UNIQUE |
+| outfitSlot | OutfitSlot | Optional; required by service for outfit suggestions |
 
 ### 3.4 Products
 
@@ -67,6 +69,10 @@ Stores general product information and base prices.
 | isActive | BOOLEAN | NOT NULL, default true |
 | createdAt | TIMESTAMP | NOT NULL, default current timestamp |
 | updatedAt | TIMESTAMP | NOT NULL, updated on modification |
+| slug | VARCHAR(250) | Optional, UNIQUE |
+| season | Season | NOT NULL, default ALL_SEASON |
+| audience | Audience | NOT NULL, default UNISEX |
+| occasions | Occasion[] | NOT NULL, default empty array; GIN index |
 
 ### 3.5 ProductImages
 
@@ -93,6 +99,8 @@ Stores size, color and stock for each product variant.
 | size | VARCHAR(20) | NOT NULL |
 | color | VARCHAR(50) | NOT NULL |
 | stock | INTEGER | NOT NULL, default 0, non-negative |
+| colorHex | VARCHAR(7) | Optional, format #RRGGBB |
+| priceOverride | DECIMAL(12,2) | Optional, greater than 0; null uses Products.price |
 
 Unique combination: (productId, size, color).
 
@@ -158,9 +166,72 @@ Stores purchased variants and purchase-time information.
 
 Product name, size, color and price are saved at purchase time so later product updates do not change order history.
 
+### 3.11 Styles
+
+| Field | Data type | Constraints |
+|---|---|---|
+| id | INTEGER | PK |
+| name | VARCHAR(100) | NOT NULL, UNIQUE |
+| slug | VARCHAR(150) | NOT NULL, UNIQUE |
+| description | TEXT | Optional |
+| createdAt | TIMESTAMP(3) | NOT NULL, default current timestamp |
+| updatedAt | TIMESTAMP(3) | NOT NULL, updated by Prisma |
+
+### 3.12 ProductStyles
+
+| Field | Data type | Constraints |
+|---|---|---|
+| productId | INTEGER | PK part, FK -> Products.id |
+| styleId | INTEGER | PK part, FK -> Styles.id |
+
+### 3.13 SavedOutfits
+
+| Field | Data type | Constraints |
+|---|---|---|
+| id | INTEGER | PK |
+| userId | INTEGER | NOT NULL, FK -> Users.id |
+| name | VARCHAR(150) | NOT NULL |
+| budget | DECIMAL(12,2) | NOT NULL, >= 0 |
+| styleId | INTEGER | Optional, FK -> Styles.id |
+| occasion | Occasion | Optional |
+| createdAt | TIMESTAMP(3) | NOT NULL, default current timestamp |
+
+### 3.14 SavedOutfitItems
+
+| Field | Data type | Constraints |
+|---|---|---|
+| id | INTEGER | PK |
+| savedOutfitId | INTEGER | NOT NULL, FK -> SavedOutfits.id |
+| productId | INTEGER | NOT NULL, FK -> Products.id |
+| slot | OutfitSlot | NOT NULL |
+
+Unique pair (savedOutfitId, productId). A partial unique index allows at most one item per slot except ACCESSORY. Multiple accessories are allowed if products differ.
+
+### 3.15 OrderStatusHistories
+
+| Field | Data type | Constraints |
+|---|---|---|
+| id | INTEGER | PK |
+| orderId | INTEGER | NOT NULL, FK -> Orders.id |
+| status | OrderStatus | NOT NULL |
+| note | TEXT | Optional |
+| changedById | INTEGER | Optional, FK -> Users.id |
+| createdAt | TIMESTAMP(3) | NOT NULL, default current timestamp |
+
+The backend records each status change in the same transaction as Orders.status. Existing history is not invented during migration.
+
+### 3.16 Mix & Match enums
+
+| Enum | Values |
+|---|---|
+| OutfitSlot | TOP, BOTTOM, OUTERWEAR, FULL_BODY, SHOES, ACCESSORY |
+| Occasion | SCHOOL, WORK, EVERYDAY, GOING_OUT, PARTY |
+| Season | SPRING_SUMMER, FALL_WINTER, ALL_SEASON |
+| Audience | MEN, WOMEN, UNISEX |
+
 ## 4. Relationships
 
-All relationships below are one-to-many (one parent may have zero or many child records; each child references one parent).
+All relationships below are one-to-many (one parent may have zero or many child records; each child references one parent unless its foreign key is optional).
 
 | Parent | Child | Foreign key |
 |---|---|---|
@@ -175,19 +246,28 @@ All relationships below are one-to-many (one parent may have zero or many child 
 | Orders | OrderItems | orderId |
 | ProductVariants | OrderItems | variantId |
 
-## 5. Proposed Constraints and Data Integrity
+| Products | ProductStyles | productId |
+| Styles | ProductStyles | styleId |
+| Users | SavedOutfits | userId |
+| Styles | SavedOutfits | styleId (optional) |
+| SavedOutfits | SavedOutfitItems | savedOutfitId |
+| Products | SavedOutfitItems | productId |
+| Orders | OrderStatusHistories | orderId |
+| Users | OrderStatusHistories | changedById (optional) |
 
-- All primary keys are generated integer IDs.
+## 5. Constraints and Data Integrity
+
+- Primary keys are generated integer IDs except ProductStyles, which uses a composite key.
 - Email and SKU must be unique. Email should be normalized before registration.
 - Stock cannot be negative. Product prices and item quantities must be positive.
-- Use PostgreSQL CHECK constraints for numeric rules and partial unique indexes for one active cart per user and one primary image per product. Confirm the implementation method when creating Prisma migrations.
+- Use PostgreSQL CHECK constraints for numeric rules and partial unique indexes for one active cart per user and one primary image per product. These are implemented in the initial SQL migration. The new migration adds a positive priceOverride check, colorHex format check, non-negative outfit budget and one non-accessory product per slot.
 - Index foreign key columns and commonly used search/filter fields where appropriate. Avoid duplicate indexes on columns already covered by unique constraints.
 - Use decimal values instead of floating-point values for money.
 - Keep product information separate from categories, images and variants to reduce unnecessary duplication.
 - Order snapshots and stored order totals intentionally preserve historical transaction information. The backend must calculate totals from trusted prices and quantities.
 - Create orders and deduct stock in a transaction with concurrency-safe stock checks to prevent overselling.
 
-## 6. Proposed Deletion Rules
+## 6. Deletion Rules
 
 | Relationship | On delete |
 |---|---|
@@ -202,22 +282,39 @@ All relationships below are one-to-many (one parent may have zero or many child 
 | Orders -> OrderItems | RESTRICT |
 | ProductVariants -> OrderItems | RESTRICT |
 
+| Products -> ProductStyles | CASCADE |
+| Styles -> ProductStyles | CASCADE |
+| Users -> SavedOutfits | CASCADE |
+| Styles -> SavedOutfits | SET NULL |
+| SavedOutfits -> SavedOutfitItems | CASCADE |
+| Products -> SavedOutfitItems | CASCADE |
+| Orders -> OrderStatusHistories | RESTRICT |
+| Users -> OrderStatusHistories | SET NULL |
+
 Use Products.isActive to remove a product from the storefront without destroying purchase history. Order history should not be hard-deleted through normal application operations. Final deletion behavior must be reviewed with Backend before implementation.
 
 ## 7. Security and Access
 
 - ADMIN, STAFF and CUSTOMER permissions must be enforced by the backend.
-- Customers can only access their own carts and orders.
+- Customers can only access their own carts, orders and saved outfits.
 - Password hashes must never be returned by the API.
 - Database credentials must be stored in .env and excluded from Git.
 
-## 8. Week 1 Review Checklist
+## 8. Mix & Match business rules (for Backend review)
 
-- [x] Identify the ten candidate entities from the team guide.
-- [x] Prepare the ERD and proposed fields.
-- [x] Document relationships and proposed constraints.
-- [ ] Review field names, types and relations with Backend.
-- [ ] Confirm order status transitions, deletion behavior and payment scope.
-- [ ] Approve design before creating Prisma schema and migrations.
+- Filter active products by category slot, occasion, season, audience and style. Categories without a slot are excluded until classified; empty occasions mean unclassified, not every occasion.
+- Use a product's base price or the selected variant priceOverride when present. A saved outfit references products, not specific size/color variants; select valid in-stock variants before adding to cart.
+- Budget is the customer's target, not an order total or a locked price. Calculate actual outfit cost from current eligible variants; verify stock and budget at application level.
+- TOP + BOTTOM is an alternative to FULL_BODY. Do not combine these in the same outfit; the service must enforce this and check that item slot matches the product category. OUTERWEAR, SHOES and ACCESSORY are optional. These cross-row rules are not enforced by SQL CHECK.
+- Saved outfits are not a wishlist and do not reserve inventory. No Wishlist tables are included.
+- Order status history uses the existing COMPLETED status (not DELIVERED); preserve the existing role table, STAFF, cart design, field names, and deletion rules for old relations. Do not hard-delete orders. Product removal from a saved outfit follows the new cascade relationship; prefer deactivation in ordinary use.
+- Optional slugs and category slots avoid breaking existing product/category create operations; existing real records should be classified by authorized staff rather than guessed in migration.
+- New Prisma Client generation and application integration are for Backend coordination. The original migration is unchanged; the new migration is additive.
 
-This document covers T04 and T05 design work only. PostgreSQL setup, Prisma schema, migrations, seed data and database testing are not included in this week's implementation.
+## 9. Review checklist
+
+- [x] Preserve the original ten tables and initial migration.
+- [x] Add five models and Mix & Match metadata.
+- [x] Update ERD, migration, demo seed and setup documentation.
+- [ ] Validate and deploy on PostgreSQL/Prisma on the team's machine.
+- [ ] Review new model/field names, business rules and integration with Backend.
