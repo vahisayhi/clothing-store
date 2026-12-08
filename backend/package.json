@@ -1,22 +1,52 @@
 {
-  "name": "backend",
+  "name": "fashion-store-backend",
   "version": "1.0.0",
-  "description": "",
-  "scripts": {
-    "start": "node src/server.js",
-    "dev": "nodemon src/server.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "nodemon --watch src src/server.js",
+    "start": "node src/server.js",
+    "test:auth": "node scripts/test-auth.js",
+    "db:migrate": "prisma migrate dev",
+    "db:seed": "prisma db seed",
+    "db:reset": "prisma migrate reset",
+    "db:studio": "prisma studio",
+    "db:verify": "node prisma/verify.js",
+    "db:repair": "node scripts/repair-data.js",
+    "test:profile": "node scripts/test-profile.js",
+    "test:catalog": "node scripts/test-catalog.js",
+    "test:cart": "node scripts/test-cart.js",
+    "test:orders": "node scripts/test-orders.js",
+    "test:outfit-finder": "node scripts/test-outfit-finder.js",
+    "test:saved-outfits": "node scripts/test-saved-outfits.js",
+    "test:admin-dashboard": "node scripts/test-admin-dashboard.js",
+    "test:admin-products": "node scripts/test-admin-products.js",
+    "test:admin-catalog": "node scripts/test-admin-catalog.js",
+    "test:admin-orders": "node scripts/test-admin-orders.js",
+    "test:admin-users": "node scripts/test-admin-users.js",
+    "test:admin": "node scripts/test-admin-dashboard.js && node scripts/test-admin-products.js && node scripts/test-admin-catalog.js && node scripts/test-admin-orders.js && node scripts/test-admin-users.js",
+    "placeholders": "node scripts/generate-placeholders.js"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  },
   "dependencies": {
-    "cors": "^2.8.6",
-    "dotenv": "^18.0.10",
-    "express": "^5.3.0"
+    "@prisma/client": "^6.0.0",
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "zod": "^3.23.8"
   },
   "devDependencies": {
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.0",
+    "prisma": "^6.0.0"
   }
 }

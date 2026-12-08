@@ -1,0 +1,311 @@
+// Fashion Store database schema — v1.1
+// Currency: VND (whole dong, stored as Decimal(12,2) so money never uses floats).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── Enums ─────────────────────────
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+}
+
+// The job a category's products do inside an outfit.
+enum OutfitSlot {
+  TOP
+  BOTTOM
+  OUTERWEAR
+  FULL_BODY // dresses and jumpsuits: replace TOP + BOTTOM
+  SHOES
+  ACCESSORY
+}
+
+enum Occasion {
+  SCHOOL
+  WORK
+  EVERYDAY
+  GOING_OUT
+  PARTY
+}
+
+enum Season {
+  SPRING_SUMMER
+  FALL_WINTER
+  ALL_SEASON
+}
+
+enum Audience {
+  MEN
+  WOMEN
+  UNISEX
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPING
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  COD
+}
+
+// ───────────────────────── Users ─────────────────────────
+
+model User {
+  id             Int      @id @default(autoincrement())
+  email          String   @unique // always stored lowercase (CHECK constraint in migration)
+  passwordHash   String
+  fullName       String
+  phone          String?
+  defaultAddress String?
+  role           UserRole @default(CUSTOMER)
+  isActive       Boolean  @default(true) // users are deactivated, never deleted
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  cart          Cart?
+  orders        Order[]
+  savedOutfits  SavedOutfit[]
+  statusChanges OrderStatusHistory[]
+
+  @@index([role])
+}
+
+// ───────────────────────── Catalog ─────────────────────────
+
+model Category {
+  id          Int        @id @default(autoincrement())
+  name        String     @unique
+  slug        String     @unique
+  description String?
+  imageUrl    String?
+  outfitSlot  OutfitSlot
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  products Product[]
+
+  @@index([outfitSlot])
+}
+
+model Product {
+  id          Int        @id @default(autoincrement())
+  name        String
+  slug        String     @unique
+  description String?
+  basePrice   Decimal    @db.Decimal(12, 2)
+  categoryId  Int
+  season      Season     @default(ALL_SEASON)
+  audience    Audience   @default(UNISEX)
+  occasions   Occasion[]
+  isActive    Boolean    @default(true)
+  isFeatured  Boolean    @default(false)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  category         Category          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  variants         ProductVariant[]
+  images           ProductImage[]
+  styles           ProductStyle[]
+  orderItems       OrderItem[]
+  savedOutfitItems SavedOutfitItem[]
+
+  @@index([categoryId, isActive])
+  @@index([isActive, basePrice])
+  @@index([isActive, createdAt])
+  @@index([occasions], type: Gin)
+}
+
+model ProductVariant {
+  id            Int      @id @default(autoincrement())
+  productId     Int
+  sku           String   @unique
+  size          String
+  colorName     String
+  colorHex      String?
+  stockQuantity Int      @default(0)
+  priceOverride Decimal? @db.Decimal(12, 2) // null = use product.basePrice
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@unique([productId, size, colorName])
+  @@index([productId, isActive])
+  @@index([size])
+  @@index([colorName])
+}
+
+model ProductImage {
+  id        Int      @id @default(autoincrement())
+  productId Int
+  url       String
+  altText   String?
+  sortOrder Int      @default(0)
+  isPrimary Boolean  @default(false) // exactly one per product, enforced in the service
+  createdAt DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, sortOrder])
+}
+
+model Style {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products     ProductStyle[]
+  savedOutfits SavedOutfit[]
+}
+
+// Many-to-many: a product has several styles, a style has many products.
+model ProductStyle {
+  productId Int
+  styleId   Int
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  style   Style   @relation(fields: [styleId], references: [id], onDelete: Cascade)
+
+  @@id([productId, styleId])
+  @@index([styleId])
+}
+
+// ───────────────────────── Cart ─────────────────────────
+
+model Cart {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @unique // one cart per user
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+}
+
+model CartItem {
+  id        Int      @id @default(autoincrement())
+  cartId    Int
+  variantId Int
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cart    Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, variantId]) // one row per variant; adding again increases quantity
+  @@index([variantId])
+}
+
+// ───────────────────────── Orders ─────────────────────────
+
+model Order {
+  id              Int           @id @default(autoincrement())
+  orderNumber     String        @unique
+  userId          Int
+  status          OrderStatus   @default(PENDING)
+  paymentMethod   PaymentMethod @default(COD)
+  receiverName    String
+  receiverPhone   String
+  shippingAddress String
+  note            String?
+  subtotal        Decimal       @db.Decimal(12, 2)
+  shippingFee     Decimal       @default(0) @db.Decimal(12, 2)
+  totalAmount     Decimal       @db.Decimal(12, 2)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items         OrderItem[]
+  statusHistory OrderStatusHistory[]
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id          Int      @id @default(autoincrement())
+  orderId     Int
+  productId   Int? // soft reference, kept only while the product exists
+  variantId   Int? // soft reference, used to restore stock on cancellation
+  productName String // ─┐
+  sku         String //  │ purchase-time snapshot:
+  size        String //  │ editing or removing the product later
+  colorName   String //  │ never changes a past order
+  imageUrl    String? // │
+  unitPrice   Decimal  @db.Decimal(12, 2) // ─┘
+  quantity    Int
+  createdAt   DateTime @default(now())
+
+  order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([variantId])
+}
+
+// One row per status the order has been in: powers the tracking timeline.
+model OrderStatusHistory {
+  id          Int         @id @default(autoincrement())
+  orderId     Int
+  status      OrderStatus
+  note        String?
+  changedById Int? // who made the change (null if the user was later removed)
+  createdAt   DateTime    @default(now())
+
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy User? @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+}
+
+// ───────────────────────── Saved outfits ─────────────────────────
+
+model SavedOutfit {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  name      String
+  budget    Decimal   @db.Decimal(12, 2)
+  styleId   Int?
+  occasion  Occasion?
+  createdAt DateTime  @default(now())
+
+  user  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  style Style?            @relation(fields: [styleId], references: [id], onDelete: SetNull)
+  items SavedOutfitItem[]
+
+  @@index([userId, createdAt])
+}
+
+model SavedOutfitItem {
+  id            Int        @id @default(autoincrement())
+  savedOutfitId Int
+  productId     Int
+  slot          OutfitSlot
+
+  savedOutfit SavedOutfit @relation(fields: [savedOutfitId], references: [id], onDelete: Cascade)
+  product     Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([savedOutfitId, productId])
+  @@index([productId])
+}
