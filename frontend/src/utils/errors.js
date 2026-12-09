@@ -1,0 +1,1 @@
+export const isNotFound = (error) => error?.status === 404 || error?.status === 400;
