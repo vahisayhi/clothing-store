@@ -154,13 +154,15 @@ model ProductImage {
   productId Int
   url       String
   altText   String?
+  color     String?
   sortOrder Int      @default(0)
-  isPrimary Boolean  @default(false) // exactly one per product, enforced in the service
+  isPrimary Boolean  @default(false)
   createdAt DateTime @default(now())
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@index([productId, sortOrder])
+  @@index([productId, color])
 }
 
 model Style {

@@ -28,6 +28,10 @@
     "test:admin-orders": "node scripts/test-admin-orders.js",
     "test:admin-users": "node scripts/test-admin-users.js",
     "test:admin": "node scripts/test-admin-dashboard.js && node scripts/test-admin-products.js && node scripts/test-admin-catalog.js && node scripts/test-admin-orders.js && node scripts/test-admin-users.js",
+    "test:integration": "node scripts/test-integration.js",
+    "test:image-colors": "node scripts/test-image-colors.js",
+    "test:all": "npm run db:verify && npm run test:auth && npm run test:profile && npm run test:catalog && npm run test:cart && npm run test:orders && npm run test:outfit-finder && npm run test:saved-outfits && npm run test:admin && npm run test:integration",
+    "images:manifest": "node scripts/generate-image-manifest.js",
     "placeholders": "node scripts/generate-placeholders.js"
   },
   "prisma": {

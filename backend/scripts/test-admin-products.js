@@ -12,7 +12,7 @@ const mail = (label) => `test.aprod.${label}.${stamp}@example.com`;
 const LIST_KEYS = ['id', 'name', 'slug', 'basePrice', 'isActive', 'isFeatured', 'season', 'audience', 'createdAt', 'category', 'image', 'variantCount', 'activeVariantCount', 'totalStock'];
 const DETAIL_KEYS = ['id', 'name', 'slug', 'description', 'basePrice', 'isActive', 'isFeatured', 'season', 'audience', 'occasions', 'createdAt', 'updatedAt', 'category', 'images', 'styles', 'variants'];
 const VARIANT_KEYS = ['id', 'productId', 'sku', 'size', 'colorName', 'colorHex', 'stockQuantity', 'priceOverride', 'price', 'isActive'];
-const IMAGE_KEYS = ['id', 'productId', 'url', 'altText', 'sortOrder', 'isPrimary'];
+const IMAGE_KEYS = ['id', 'productId', 'url', 'altText', 'color', 'sortOrder', 'isPrimary'];
 
 async function cleanup() {
   await prisma.order.deleteMany({ where: { user: { email: { startsWith: 'test.aprod.' } } } });

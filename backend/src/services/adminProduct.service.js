@@ -44,7 +44,7 @@ const detailSelect = {
   createdAt: true,
   updatedAt: true,
   category: { select: { id: true, name: true, slug: true, outfitSlot: true } },
-  images: { select: { id: true, url: true, altText: true, sortOrder: true, isPrimary: true }, orderBy: IMAGE_ORDER },
+  images: { select: { id: true, url: true, altText: true, color: true, sortOrder: true, isPrimary: true }, orderBy: IMAGE_ORDER },
   styles: { select: { style: { select: { id: true, name: true, slug: true } } } },
   variants: {
     orderBy: { id: 'asc' }, // admins see ALL variants, inactive ones included

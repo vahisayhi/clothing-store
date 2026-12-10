@@ -153,10 +153,15 @@ export const updateVariantSchema = z
 
 const altTextField = nullableText('altText', 200);
 const sortOrderField = intField('sortOrder', { min: 0, max: 1000 });
+const colorField = z.preprocess(
+  emptyToNull,
+  z.string({ invalid_type_error: 'Color must be text.' }).trim().max(40, 'Color must be at most 40 characters.').nullable().optional(),
+);
 
 export const createImageSchema = z.object({
   url: urlText,
   altText: altTextField,
+  color: colorField,
   sortOrder: sortOrderField.optional(),
   isPrimary: boolField('isPrimary').optional(),
 });
@@ -165,6 +170,7 @@ export const updateImageSchema = z
   .object({
     url: urlText.optional(),
     altText: altTextField,
+    color: colorField,
     sortOrder: sortOrderField.optional(),
     isPrimary: boolField('isPrimary').optional(),
   })

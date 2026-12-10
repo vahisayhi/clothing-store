@@ -49,7 +49,7 @@ const detailSelect = {
   occasions: true,
   createdAt: true,
   category: { select: { id: true, name: true, slug: true, outfitSlot: true } },
-  images: { select: { id: true, url: true, altText: true, sortOrder: true, isPrimary: true }, orderBy: IMAGE_ORDER },
+  images: { select: { id: true, url: true, altText: true, color: true, sortOrder: true, isPrimary: true }, orderBy: IMAGE_ORDER },
   styles: { select: { style: { select: { id: true, name: true, slug: true } } } },
   variants: {
     where: { isActive: true },
