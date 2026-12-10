@@ -166,9 +166,15 @@ export function variantChanges(variant, form) {
   return changes;
 }
 
-export const emptyImageForm = { url: '', altText: '', sortOrder: '', isPrimary: false };
+export const emptyImageForm = { url: '', altText: '', sortOrder: '', isPrimary: false, color: '' };
 
-export const toImageForm = (image) => ({ url: image.url, altText: image.altText ?? '', sortOrder: String(image.sortOrder), isPrimary: image.isPrimary });
+export const toImageForm = (image) => ({
+  url: image.url,
+  altText: image.altText ?? '',
+  sortOrder: String(image.sortOrder),
+  isPrimary: image.isPrimary,
+  color: image.color ?? '',
+});
 
 export const validateImage = (form) =>
   compact({
@@ -183,6 +189,7 @@ export function imageCreatePayload(form) {
   return {
     url: form.url.trim(),
     ...(alt && { altText: alt }),
+    ...(form.color && { color: form.color }),
     ...(order && { sortOrder: Number(order) }),
     ...(form.isPrimary && { isPrimary: true }),
   };
@@ -197,6 +204,7 @@ export function imageChanges(image, form) {
   if (alt !== (image.altText ?? '')) changes.altText = alt;
   if (order && Number(order) !== image.sortOrder) changes.sortOrder = Number(order);
   if (form.isPrimary && !image.isPrimary) changes.isPrimary = true;
+  if (form.color !== (image.color ?? '')) changes.color = form.color || null;
   return changes;
 }
 

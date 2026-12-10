@@ -5,9 +5,16 @@ import { getFieldErrors } from '../../../services/api.js';
 import { emptyImageForm, imageChanges, imageCreatePayload, toImageForm, validateImage } from '../../../utils/adminValidation.js';
 import ProductThumb from '../../outfit/ProductThumb.jsx';
 import Button from '../../ui/Button.jsx';
+import SelectField from '../../ui/SelectField.jsx';
 import TextField from '../../ui/TextField.jsx';
 
-export default function ImageForm({ productId, productName, image, onSaved }) {
+function colorOptions(colors, current) {
+  const options = colors.map((name) => ({ value: name, label: name }));
+  if (current && !colors.includes(current)) options.push({ value: current, label: `${current} (not a variant color)` });
+  return options;
+}
+
+export default function ImageForm({ productId, productName, colors, image, onSaved }) {
   const editing = Boolean(image);
   const [form, setForm] = useState(() => (editing ? toImageForm(image) : emptyImageForm));
   const [errors, setErrors] = useState({});
@@ -60,7 +67,17 @@ export default function ImageForm({ productId, productName, image, onSaved }) {
           <ProductThumb key={previewUrl} url={previewUrl || null} alt="" name={productName} />
         </div>
         <div className="form-grid">
-          <TextField className="span-2" label="Image URL" name="url" value={form.url} onChange={onChange} error={errors.url} hint="A full https:// link, or a path on this site such as /placeholders/example.svg" />
+          <TextField className="span-2" label="Image URL" name="url" value={form.url} onChange={onChange} error={errors.url} hint="A full https:// link, or a path on this site such as /products/essential-cotton-tee/studio-white.webp" />
+          <SelectField
+            label="Color"
+            name="color"
+            value={form.color}
+            onChange={onChange}
+            options={colorOptions(colors, form.color)}
+            placeholder="Shared / all colors"
+            error={errors.color}
+            hint={colors.length === 0 ? 'Add variants first to assign colors.' : 'A color-specific image only shows when that color is selected. Shared images are the fallback.'}
+          />
           <TextField label="Alt text (optional)" name="altText" value={form.altText} onChange={onChange} error={errors.altText} />
           <TextField label="Order (optional)" name="sortOrder" inputMode="numeric" value={form.sortOrder} onChange={onChange} error={errors.sortOrder} hint="Lower numbers come first." />
         </div>

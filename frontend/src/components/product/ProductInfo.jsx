@@ -4,11 +4,10 @@ import { LOW_STOCK_THRESHOLD } from '../../config/catalog.js';
 import { formatPrice } from '../../utils/format.js';
 import { AUDIENCE_LABELS, OCCASION_LABELS, SEASON_LABELS } from '../../utils/labels.js';
 import AddToCart from './AddToCart.jsx';
-export default function ProductInfo({ product }) {
+export default function ProductInfo({ product, color, onColorChange }) {
   const variantMap = useMemo(() => new Map(product.variants.map((v) => [`${v.colorName}|${v.size}`, v])), [product.variants]);
   const lookup = (colorName, size) => variantMap.get(`${colorName}|${size}`);
 
-  const [color, setColor] = useState(() => product.colors.find((c) => c.inStock)?.name ?? product.colors[0]?.name ?? null);
   const [size, setSize] = useState(null);
 
   const onlySize = product.sizes.length === 1 ? product.sizes[0].size : null;
@@ -17,7 +16,7 @@ export default function ProductInfo({ product }) {
   const sizeOptions = product.sizes.map(({ size: value }) => ({ size: value, available: Boolean(color && lookup(color, value)?.inStock) }));
 
   const chooseColor = (name) => {
-    setColor(name);
+    onColorChange(name);
     if (size && !lookup(name, size)?.inStock) setSize(null);
   };
 

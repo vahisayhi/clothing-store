@@ -5,6 +5,7 @@ import RelatedProducts from '../components/product/RelatedProducts.jsx';
 import Breadcrumbs from '../components/ui/Breadcrumbs.jsx';
 import { ButtonLink } from '../components/ui/Button.jsx';
 import ErrorState from '../components/ui/ErrorState.jsx';
+import ProductDetailView from '../components/product/ProductDetailView.jsx';
 import LoadingState from '../components/ui/LoadingState.jsx';
 import StatusPage from '../components/ui/StatusPage.jsx';
 import useAsync from '../hooks/useAsync.js';
@@ -37,10 +38,7 @@ export default function ProductDetailPage() {
           { label: product.name },
         ]}
       />
-      <div className="pdp">
-        <ProductGallery key={`gallery-${product.id}`} images={product.images} name={product.name} />
-        <ProductInfo key={`info-${product.id}`} product={product} />
-      </div>
+      <ProductDetailView key={product.id} product={product} />
       <RelatedProducts slug={product.slug} />
     </section>
   );
