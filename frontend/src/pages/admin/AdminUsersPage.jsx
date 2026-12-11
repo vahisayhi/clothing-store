@@ -68,7 +68,16 @@ export default function AdminUsersPage() {
     },
     { key: 'phone', label: 'Phone', render: (u) => u.phone || '—' },
     { key: 'role', label: 'Role', render: (u) => <span className="tag">{u.role === 'ADMIN' ? 'Admin' : 'Customer'}</span> },
-    { key: 'status', label: 'Status', render: (u) => <StateTag active={u.isActive} /> },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (u) => (
+        <>
+          <StateTag active={u.isActive} />
+          <StateTag active={Boolean(u.emailVerifiedAt)} onLabel="Verified" offLabel="Unverified" />
+        </>
+      ),
+    },
     { key: 'orders', label: 'Orders', className: 'num', render: (u) => u.orderCount },
     { key: 'joined', label: 'Joined', render: (u) => formatDateTime(u.createdAt) },
     { key: 'actions', label: '', render: (u) => <ButtonLink to={`/admin/users/${u.id}`} variant="link">Manage</ButtonLink> },

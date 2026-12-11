@@ -51,6 +51,10 @@ export default function AdminUserDetailPage() {
           <dl className="details">
             <div><dt className="eyebrow">Role</dt><dd>{user.role === 'ADMIN' ? 'Admin' : 'Customer'}</dd></div>
             <div><dt className="eyebrow">Status</dt><dd><StateTag active={user.isActive} /></dd></div>
+            <div>
+              <dt className="eyebrow">Email verified</dt>
+              <dd>{user.emailVerifiedAt ? `Yes, ${formatDateTime(user.emailVerifiedAt)}` : 'Not verified'}</dd>
+            </div>
             <div><dt className="eyebrow">Phone</dt><dd>{user.phone || '—'}</dd></div>
             <div><dt className="eyebrow">Default address</dt><dd>{user.defaultAddress || '—'}</dd></div>
             <div><dt className="eyebrow">Joined</dt><dd>{formatDateTime(user.createdAt)}</dd></div>

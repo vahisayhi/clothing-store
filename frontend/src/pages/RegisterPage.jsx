@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AuthShell from '../components/auth/AuthShell.jsx';
 import Button from '../components/ui/Button.jsx';
 import TextField from '../components/ui/TextField.jsx';
@@ -12,6 +12,7 @@ export default function RegisterPage() {
   usePageTitle('Create an account');
   const { register } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [form, setForm] = useState({ fullName: '', email: '', phone: '', password: '' });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
@@ -21,6 +22,7 @@ export default function RegisterPage() {
 
   async function onSubmit(event) {
     event.preventDefault();
+    if (submitting) return;
     const found = compact({
       fullName: validateName(form.fullName),
       email: validateEmail(form.email),
@@ -33,11 +35,15 @@ export default function RegisterPage() {
 
     setSubmitting(true);
     try {
-      await register({
+      const result = await register({
         fullName: form.fullName.trim(),
         email: form.email.trim(),
         password: form.password,
         ...(form.phone.trim() && { phone: form.phone.trim() }),
+      });
+      navigate('/verify-email', {
+        replace: true,
+        state: { email: result.user.email, sent: result.emailSent },
       });
     } catch (error) {
       setErrors(getFieldErrors(error));
@@ -50,6 +56,7 @@ export default function RegisterPage() {
     <AuthShell
       eyebrow="Join Aicolate"
       title="Create an account"
+      subtitle="We will email you a 6-digit code to verify your address."
       footer={<>Already have an account? <Link to="/login" state={location.state}>Log in</Link></>}
     >
       <form className="auth__form" onSubmit={onSubmit} noValidate>

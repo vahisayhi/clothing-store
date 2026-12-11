@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router-dom';
 import { IS_DEV } from '../config/env.js';
+import { ResetFlowLayout } from '../context/ResetFlowContext.jsx';
 import AdminLayout from '../layouts/AdminLayout.jsx';
 import CustomerLayout from '../layouts/CustomerLayout.jsx';
 import AdminCategoriesPage from '../pages/admin/AdminCategoriesPage.jsx';
@@ -15,6 +16,8 @@ import AdminUsersPage from '../pages/admin/AdminUsersPage.jsx';
 import CartPage from '../pages/CartPage.jsx';
 import CategoryPage from '../pages/CategoryPage.jsx';
 import CheckoutPage from '../pages/CheckoutPage.jsx';
+import ForgotPasswordPage from '../pages/ForgotPasswordPage.jsx';
+import ForgotPasswordVerifyPage from '../pages/ForgotPasswordVerifyPage.jsx';
 import HomePage from '../pages/HomePage.jsx';
 import LoginPage from '../pages/LoginPage.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
@@ -26,9 +29,11 @@ import ProductDetailPage from '../pages/ProductDetailPage.jsx';
 import ProductsPage from '../pages/ProductsPage.jsx';
 import ProfilePage from '../pages/ProfilePage.jsx';
 import RegisterPage from '../pages/RegisterPage.jsx';
+import ResetPasswordPage from '../pages/ResetPasswordPage.jsx';
 import SavedOutfitDetailPage from '../pages/SavedOutfitDetailPage.jsx';
 import SavedOutfitsPage from '../pages/SavedOutfitsPage.jsx';
 import StyleGuidePage from '../pages/StyleGuidePage.jsx';
+import VerifyEmailPage from '../pages/VerifyEmailPage.jsx';
 import GuestOnly from './GuestOnly.jsx';
 import RequireRole from './RequireRole.jsx';
 
@@ -47,6 +52,12 @@ export default function AppRoutes() {
         <Route element={<GuestOnly />}>
           <Route path="login" element={<LoginPage />} />
           <Route path="register" element={<RegisterPage />} />
+          <Route path="verify-email" element={<VerifyEmailPage />} />
+          <Route element={<ResetFlowLayout />}>
+            <Route path="forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="forgot-password/verify" element={<ForgotPasswordVerifyPage />} />
+            <Route path="reset-password" element={<ResetPasswordPage />} />
+          </Route>
         </Route>
 
         <Route element={<RequireRole />}>
