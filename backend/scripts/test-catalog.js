@@ -3,7 +3,7 @@
 // READ-ONLY: only GET requests and database reads. It never changes data.
 
 import { prisma } from '../src/prisma/client.js';
-
+import { registerVerified } from './lib/session.js';
 const BASE = process.env.BASE_URL ?? 'http://localhost:5000/api';
 
 let failures = 0;

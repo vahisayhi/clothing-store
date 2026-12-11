@@ -1,5 +1,5 @@
 import { createKit, eq, errCode, GHOST, PW, prisma } from './lib/testkit.js';
-
+import { registerVerified } from './lib/session.js';
 const kit = createKit();
 const { check, section, call } = kit;
 const stamp = Date.now();

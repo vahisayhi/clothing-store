@@ -2,7 +2,7 @@
 // Covers categories and styles. Uses ONLY its own records (users "test.acat.", everything else "zz-acat-").
 // Seed categories and styles are never modified (conflict tests are REJECTED before any write).
 import { createKit, eq, errCode, field0, GHOST, prisma, sameKeys } from './lib/testkit.js';
-
+import { registerVerified } from './lib/session.js';
 const kit = createKit();
 const { check, section, call } = kit;
 const stamp = Date.now();

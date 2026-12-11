@@ -30,8 +30,10 @@
     "test:admin": "node scripts/test-admin-dashboard.js && node scripts/test-admin-products.js && node scripts/test-admin-catalog.js && node scripts/test-admin-orders.js && node scripts/test-admin-users.js",
     "test:integration": "node scripts/test-integration.js",
     "test:image-colors": "node scripts/test-image-colors.js",
-    "test:all": "npm run db:verify && npm run test:auth && npm run test:profile && npm run test:catalog && npm run test:cart && npm run test:orders && npm run test:outfit-finder && npm run test:saved-outfits && npm run test:admin && npm run test:integration",
+    "test:all": "npm run db:verify && npm run test:auth && npm run test:profile && npm run test:catalog && npm run test:cart && npm run test:orders && npm run test:outfit-finder && npm run test:saved-outfits && npm run test:admin && npm run test:email-auth && npm run test:integration",
     "images:manifest": "node scripts/generate-image-manifest.js",
+    "dev:capture": "node scripts/start-capture-server.js",
+    "test:email-auth": "node scripts/test-email-auth.js",
     "placeholders": "node scripts/generate-placeholders.js"
   },
   "prisma": {
@@ -47,6 +49,7 @@
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
+    "nodemailer": "^6.10.1",
     "zod": "^3.23.8"
   },
   "devDependencies": {

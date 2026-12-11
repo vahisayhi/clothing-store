@@ -1,21 +1,41 @@
-// Loads .env and validates it once at startup. If something is wrong the server
-// stops immediately with a clear message instead of failing later in a confusing way.
 import 'dotenv/config';
 import { z } from 'zod';
 
-const schema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(5000),
-  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
-  JWT_SECRET: z
-    .string()
-    .min(
-      32,
-      'JWT_SECRET must be at least 32 characters. Generate one with: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))"',
-    ),
-  JWT_EXPIRES_DAYS: z.coerce.number().int().min(1).max(30).default(7),
-  CLIENT_ORIGIN: z.string().url().default('http://localhost:5173'),
-});
+const blankToUndefined = (value) => (value === '' ? undefined : value);
+const optionalText = z.preprocess(blankToUndefined, z.string().optional());
+
+const schema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().default(5000),
+    DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+    JWT_SECRET: z
+      .string()
+      .min(
+        32,
+        'JWT_SECRET must be at least 32 characters. Generate one with: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))"',
+      ),
+    JWT_EXPIRES_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+    CLIENT_ORIGIN: z.string().url().default('http://localhost:5173'),
+    OTP_SECRET: z
+      .string()
+      .min(
+        32,
+        'OTP_SECRET must be at least 32 characters. Generate one with: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))"',
+      ),
+    OTP_IP_LIMIT: z.preprocess(blankToUndefined, z.coerce.number().int().min(1).optional()),
+    MAIL_TRANSPORT: z.enum(['smtp', 'capture']).default('smtp'),
+    SMTP_HOST: optionalText,
+    SMTP_PORT: z.preprocess(blankToUndefined, z.coerce.number().int().positive().optional()),
+    SMTP_SECURE: z.preprocess((value) => value === 'true' || value === true, z.boolean()),
+    SMTP_USER: optionalText,
+    SMTP_PASS: optionalText,
+    SMTP_FROM: optionalText,
+  })
+  .refine((value) => !(value.NODE_ENV === 'production' && value.MAIL_TRANSPORT === 'capture'), {
+    message: 'MAIL_TRANSPORT=capture is not allowed in production.',
+    path: ['MAIL_TRANSPORT'],
+  });
 
 const parsed = schema.safeParse(process.env);
 

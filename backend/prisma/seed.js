@@ -77,6 +77,7 @@ async function main() {
       fullName: 'Store Admin',
       phone: '0901000001',
       role: 'ADMIN',
+      emailVerifiedAt: new Date(),
     },
   });
   const an = await prisma.user.create({
@@ -87,6 +88,7 @@ async function main() {
       phone: '0901000002',
       defaultAddress: '12 Nguyen Trai, Thanh Xuan, Hanoi',
       role: 'CUSTOMER',
+      emailVerifiedAt: new Date(),
     },
   });
   const binh = await prisma.user.create({
@@ -97,6 +99,7 @@ async function main() {
       phone: '0901000003',
       defaultAddress: '45 Le Loi, District 1, Ho Chi Minh City',
       role: 'CUSTOMER',
+      emailVerifiedAt: new Date(),
     },
   });
 

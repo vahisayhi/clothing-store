@@ -3,7 +3,7 @@
 // Aggregates are checked two ways: against an independent database query, and as a DELTA after
 // creating known test orders (so existing seed orders do not matter).
 import { createKit, eq, errCode, GHOST, prisma, sameKeys } from './lib/testkit.js';
-
+import { registerVerified } from './lib/session.js';
 const kit = createKit();
 const { check, section, call } = kit;
 const stamp = Date.now();

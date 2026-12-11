@@ -59,6 +59,11 @@ enum PaymentMethod {
   COD
 }
 
+enum OtpPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
 // ───────────────────────── Users ─────────────────────────
 
 model User {
@@ -72,11 +77,14 @@ model User {
   isActive       Boolean  @default(true) // users are deactivated, never deleted
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+  emailVerifiedAt DateTime?
+  tokenVersion    Int       @default(0)
 
   cart          Cart?
   orders        Order[]
   savedOutfits  SavedOutfit[]
   statusChanges OrderStatusHistory[]
+    otpCodes      OtpCode[]
 
   @@index([role])
 }
@@ -310,4 +318,24 @@ model SavedOutfitItem {
 
   @@unique([savedOutfitId, productId])
   @@index([productId])
+}
+
+// ───────────────────────── OTP Code ─────────────────────────
+model OtpCode {
+  id                  Int        @id @default(autoincrement())
+  userId              Int
+  purpose             OtpPurpose
+  codeHash            String
+  expiresAt           DateTime
+  attempts            Int        @default(0)
+  usedAt              DateTime?
+  verifiedAt          DateTime?
+  resetTokenHash      String?    @unique
+  resetTokenExpiresAt DateTime?
+  createdAt           DateTime   @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, createdAt])
+  @@index([expiresAt])
 }

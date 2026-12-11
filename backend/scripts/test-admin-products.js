@@ -2,7 +2,7 @@
 // Covers products, variants, images and product-style associations.
 // Uses ONLY its own records (users "test.aprod.", products/styles "zz-aprod-"). Seed data is never modified.
 import { createKit, eq, errCode, field0, GHOST, prisma, sameKeys, sameSet } from './lib/testkit.js';
-
+import { registerVerified } from './lib/session.js';
 const kit = createKit();
 const { check, section, call } = kit;
 const stamp = Date.now();

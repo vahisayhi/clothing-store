@@ -4,6 +4,7 @@ import { prisma } from '../prisma/client.js';
 import { ApiError } from '../utils/ApiError.js';
 import { publicUserSelect } from '../utils/serializers.js';
 import { BCRYPT_ROUNDS } from './auth.service.js';
+import { signToken } from '../utils/jwt.js';
 
 const EDITABLE_FIELDS = ['fullName', 'phone', 'defaultAddress'];
 
@@ -31,12 +32,16 @@ export async function changePassword(userId, { currentPassword, newPassword }) {
 
   const matches = await bcrypt.compare(currentPassword, user.passwordHash);
   if (!matches) {
-    // 400, not 401: the person IS logged in. A 401 would make the frontend think the session expired.
     throw ApiError.badRequest('Current password is incorrect.', 'INVALID_CURRENT_PASSWORD', [
       { field: 'currentPassword', message: 'Current password is incorrect.' },
     ]);
   }
 
   const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
-  await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash, tokenVersion: { increment: 1 } },
+    select: { tokenVersion: true },
+  });
+  return signToken(userId, updated.tokenVersion);
 }

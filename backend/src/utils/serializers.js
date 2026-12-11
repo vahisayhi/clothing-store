@@ -1,4 +1,3 @@
-// The only user fields that may ever leave the server. passwordHash is never included.
 export const publicUserSelect = {
   id: true,
   email: true,
@@ -7,6 +6,7 @@ export const publicUserSelect = {
   defaultAddress: true,
   role: true,
   isActive: true,
+  emailVerifiedAt: true,
   createdAt: true,
 };
 
@@ -19,6 +19,7 @@ export function toPublicUser(user) {
     defaultAddress: user.defaultAddress,
     role: user.role,
     isActive: user.isActive,
+    emailVerifiedAt: user.emailVerifiedAt,
     createdAt: user.createdAt,
   };
 }

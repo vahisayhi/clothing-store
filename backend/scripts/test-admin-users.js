@@ -3,12 +3,12 @@
 // The "last active admin" rule is proven inside a transaction that is ALWAYS rolled back.
 import { createKit, eq, errCode, field0, GHOST, PW, prisma, sameKeys, sameSet } from './lib/testkit.js';
 import { applyUserUpdate } from '../src/services/adminUser.service.js';
-
+import { registerVerified } from './lib/session.js';
 const kit = createKit();
 const { check, section, call } = kit;
 const stamp = Date.now();
 const mail = (label) => `test.ausr.${label}.${stamp}@example.com`;
-const USER_KEYS = ['id', 'email', 'fullName', 'phone', 'defaultAddress', 'role', 'isActive', 'createdAt', 'orderCount', 'savedOutfitCount'];
+const USER_KEYS = ['id', 'email', 'fullName', 'phone', 'defaultAddress', 'role', 'isActive', 'emailVerifiedAt', 'createdAt', 'orderCount', 'savedOutfitCount'];
 const ROLLBACK = new Error('ROLLBACK');
 
 async function cleanup() {

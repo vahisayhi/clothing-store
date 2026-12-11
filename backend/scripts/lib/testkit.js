@@ -1,6 +1,6 @@
 // Shared helpers for the admin test scripts (module 3.7).
 import { prisma } from '../../src/prisma/client.js';
-
+import { registerVerified } from './session.js';
 export { prisma };
 export const BASE = process.env.BASE_URL ?? 'http://localhost:5000/api';
 export const PW = 'Test@12345';
@@ -48,10 +48,8 @@ export function createKit() {
   };
 
   async function makeCustomer(email, fullName) {
-    const r = await call('POST', '/auth/register', { body: { email, password: PW, fullName } });
-    const cookie = cookieFrom(r.setCookie);
-    if (!cookie) throw new Error(`setup: could not register ${email} (HTTP ${r.status})`);
-    return { id: r.json.data.user.id, email, cookie };
+    const session = await registerVerified(email, PW, fullName);
+    return { id: session.user.id, email, cookie: session.cookie };
   }
 
   // A temporary admin: register, then promote directly in the database. The role is read from the

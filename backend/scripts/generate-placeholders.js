@@ -3,7 +3,7 @@
 // Run: npm run placeholders
 // To use real photos later, change the image URLs in the database
 // (ProductImage.url) or in the admin product form. These files can then be deleted.
-
+import { registerVerified } from './lib/session.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

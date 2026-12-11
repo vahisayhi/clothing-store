@@ -4,7 +4,7 @@
 // Seed products, demo users and the demo cart/orders are never modified.
 
 import { prisma } from '../src/prisma/client.js';
-
+import { registerVerified } from './lib/session.js';
 const BASE = process.env.BASE_URL ?? 'http://localhost:5000/api';
 const stamp = Date.now();
 const password = 'Test@12345';
@@ -49,8 +49,8 @@ const orderOf = (r) => r.json?.data?.order;
 const errCode = (r) => r.json?.error?.code;
 
 async function makeUser(label) {
-  const r = await call('POST', '/auth/register', { body: { email: mail(label), password, fullName: `Order Tester ${label}` } });
-  return { cookie: cookieFrom(r.setCookie), id: r.json?.data?.user?.id, email: mail(label) };
+  const session = await registerVerified(mail(label), password, `Order Tester ${label}`);
+  return { cookie: session.cookie, id: session.user.id, email: mail(label) };
 }
 
 const validBody = (extra = {}) => ({

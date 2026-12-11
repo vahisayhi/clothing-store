@@ -2,7 +2,7 @@
 // Orders are created through the REAL checkout API (so stock deduction is real), on a temporary
 // product, by temporary customers. Seed orders and products are never modified.
 import { createKit, eq, errCode, field0, GHOST, prisma, sameKeys, sameSet } from './lib/testkit.js';
-
+import { registerVerified } from './lib/session.js';
 const kit = createKit();
 const { check, section, call } = kit;
 const stamp = Date.now();

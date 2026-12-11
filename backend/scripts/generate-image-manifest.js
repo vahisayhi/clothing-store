@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CATEGORIES, PRODUCTS, STYLES, slugify } from '../prisma/seed-data/catalog.js';
-
+import { registerVerified } from './lib/session.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(__dirname, '../../PRODUCT_IMAGE_MANIFEST.csv');
 

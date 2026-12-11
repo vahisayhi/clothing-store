@@ -4,7 +4,7 @@
 // Seed products, demo users and demo outfits are never modified.
 
 import { prisma } from '../src/prisma/client.js';
-
+import { registerVerified } from './lib/session.js';
 const BASE = process.env.BASE_URL ?? 'http://localhost:5000/api';
 const stamp = Date.now();
 const PREFIX = 'zz-outfit-test-s-';
@@ -105,8 +105,8 @@ async function main() {
   const it = (key, i = 0) => ({ productId: T[key].id, variantId: T[key].variants[i].id });
 
   async function makeUser(label) {
-    const r = await call('POST', '/auth/register', { body: { email: mail(label), password: PW, fullName: `Saved Tester ${label}` } });
-    return { cookie: cookieFrom(r.setCookie), id: r.json?.data?.user?.id };
+    const session = await registerVerified(mail(label), PW, `Outfit Tester ${label}`);
+    return { cookie: session.cookie, id: session.user.id };
   }
   const A = await makeUser('a');
   const B = await makeUser('b');

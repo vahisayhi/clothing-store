@@ -4,7 +4,7 @@
 // Seed products, demo users and demo outfits are never modified.
 
 import { prisma } from '../src/prisma/client.js';
-
+import { registerVerified } from './lib/session.js';
 const BASE = process.env.BASE_URL ?? 'http://localhost:5000/api';
 const stamp = Date.now();
 const PREFIX = 'zz-outfit-test-f-';
@@ -153,8 +153,8 @@ async function main() {
   const item = (key, i = 0) => ({ productId: T[key].id, variantId: T[key].variants[i].id });
 
   async function makeUser(label) {
-    const r = await call('POST', '/auth/register', { body: { email: mail(label), password: PW, fullName: `Outfit Tester ${label}` } });
-    return { cookie: cookieFrom(r.setCookie), id: r.json?.data?.user?.id };
+    const session = await registerVerified(mail(label), PW, `Outfit Tester ${label}`);
+    return { cookie: session.cookie, id: session.user.id };
   }
   const A = await makeUser('a');
   let r = await call('POST', '/auth/login', { body: { email: 'admin@example.com', password: 'Admin@12345' } });
@@ -258,7 +258,7 @@ async function main() {
   const variantRows = await prisma.productVariant.findMany({ where: { id: { in: (d?.products ?? []).flatMap((p) => p.variants.map((v) => v.id)) } }, include: { product: true } });
   check(
     variantRows.length > 0 && variantRows.every((v) => v.isActive && v.product.isActive && v.stockQuantity > 0) &&
-      d.products.every((p) => p.variants.every((v) => v.price === Number(variantRows.find((x) => x.id === v.id).priceOverride ?? variantRows.find((x) => x.id === v.id).product.basePrice))),
+    d.products.every((p) => p.variants.every((v) => v.price === Number(variantRows.find((x) => x.id === v.id).priceOverride ?? variantRows.find((x) => x.id === v.id).product.basePrice))),
     'database check: every listed variant is active, in stock, and priced as priceOverride ?? basePrice',
   );
 

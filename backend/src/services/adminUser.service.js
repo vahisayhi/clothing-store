@@ -16,6 +16,7 @@ const userSelect = {
   defaultAddress: true,
   role: true,
   isActive: true,
+  emailVerifiedAt: true,
   createdAt: true,
   _count: { select: { orders: true, savedOutfits: true } },
 };

@@ -3,7 +3,7 @@
 // Repairs rows that the FIRST version of verify.js wrote into the database while the
 // CHECK constraints were missing. Run it ONCE, BEFORE applying the constraints migration.
 // It never deletes seed data and is safe to run repeatedly (a clean database is untouched).
-
+import { registerVerified } from './lib/session.js';
 import { PrismaClient } from '@prisma/client';
 import { PRODUCTS, COLOR_HEX, slugify } from '../prisma/seed-data/catalog.js';
 

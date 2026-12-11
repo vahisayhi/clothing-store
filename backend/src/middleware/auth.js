@@ -1,6 +1,3 @@
-// authenticate: the user must be logged in. Sets req.user.
-// requireRole / requireAdmin: the user must also have the right role.
-// Authorization is enforced here on the server; hiding buttons in React is not security.
 import { AUTH_COOKIE_NAME, clearAuthCookie } from '../config/cookies.js';
 import { prisma } from '../prisma/client.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -20,16 +17,16 @@ export async function authenticate(req, res, next) {
   }
 
   const userId = Number(payload.sub);
-  const user = Number.isInteger(userId)
-    ? await prisma.user.findUnique({ where: { id: userId }, select: publicUserSelect })
+  const row = Number.isInteger(userId)
+    ? await prisma.user.findUnique({ where: { id: userId }, select: { ...publicUserSelect, tokenVersion: true } })
     : null;
 
-  // The user may have been deactivated or deleted since the token was issued
-  if (!user || !user.isActive) {
+  if (!row || !row.isActive || row.tokenVersion !== (payload.tv ?? 0)) {
     clearAuthCookie(res);
     throw ApiError.unauthorized('Your session is no longer valid. Please log in again.', 'SESSION_INVALID');
   }
 
+  const { tokenVersion, ...user } = row;
   req.user = user;
   next();
 }

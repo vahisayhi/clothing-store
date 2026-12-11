@@ -3,7 +3,7 @@
 // Creates one temporary user, tests the auth module, then deletes that user.
 
 import { prisma } from '../src/prisma/client.js';
-
+import { registerVerified } from './lib/session.js';
 const BASE = process.env.BASE_URL ?? 'http://localhost:5000/api';
 const stamp = Date.now();
 const mixedEmail = `Test.Auth.${stamp}@Example.COM`; // mixed case on purpose
@@ -78,7 +78,13 @@ async function main() {
   check(r.json?.data?.user?.role === 'CUSTOMER', 'a role sent by the client is ignored (stays CUSTOMER)');
   check(!JSON.stringify(r.json).includes('passwordHash'), 'the response never contains the password hash');
   const header = r.setCookie.find((h) => h.startsWith('token='));
-  check(Boolean(header) && /HttpOnly/i.test(header) && /SameSite=Lax/i.test(header), 'the auth cookie is HttpOnly and SameSite=Lax');
+  check(header === undefined, 'registration does not issue an auth cookie');
+  r = await call('POST', '/auth/login', { body: { email: mixedEmail, password } });
+  check(r.status === 403 && r.json?.error?.code === 'EMAIL_NOT_VERIFIED', 'an unverified customer cannot log in (403 EMAIL_NOT_VERIFIED)');
+  await prisma.user.update({ where: { email }, data: { emailVerifiedAt: new Date() } });
+  r = await call('POST', '/auth/login', { body: { email: mixedEmail, password } });
+  const loginHeader = r.setCookie.find((h) => h.startsWith('token='));
+  check(Boolean(loginHeader) && /HttpOnly/i.test(loginHeader) && /SameSite=Lax/i.test(loginHeader), 'after verification, login sets an HttpOnly SameSite=Lax cookie');
   let cookie = cookieFrom(r.setCookie);
   const row = await prisma.user.findUnique({ where: { email } });
   check(Boolean(row) && row.passwordHash.startsWith('$2') && row.passwordHash !== password, 'the password is stored as a bcrypt hash');
@@ -101,8 +107,8 @@ async function main() {
   const unknownEmail = await call('POST', '/auth/login', { body: { email: 'nobody@example.com', password: 'Wrong@12345' } });
   check(
     wrongPassword.status === 401 &&
-      unknownEmail.status === 401 &&
-      wrongPassword.json?.error?.message === unknownEmail.json?.error?.message,
+    unknownEmail.status === 401 &&
+    wrongPassword.json?.error?.message === unknownEmail.json?.error?.message,
     'a wrong password and an unknown email give the same 401 message',
   );
   r = await call('POST', '/auth/login', { body: { email: mixedEmail, password } });

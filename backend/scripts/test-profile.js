@@ -4,7 +4,7 @@
 
 import bcrypt from 'bcryptjs';
 import { prisma } from '../src/prisma/client.js';
-
+import { registerVerified } from './lib/session.js';
 const BASE = process.env.BASE_URL ?? 'http://localhost:5000/api';
 const stamp = Date.now();
 const emailA = `test.profile.a.${stamp}@example.com`;
@@ -89,10 +89,9 @@ async function main() {
 
   // ───────────── 3. Read profile ─────────────
   console.log('\n3. Read profile');
-  r = await call('POST', '/auth/register', { body: { email: emailA, password, fullName: 'Profile Tester' } });
-  const cookieA = cookieFrom(r.setCookie);
-  r = await call('POST', '/auth/register', { body: { email: emailB, password, fullName: 'Bystander User' } });
-  check(Boolean(cookieA) && r.status === 201, 'two temporary users were created');
+  const cookieA = (await registerVerified(emailA, password, 'Profile Tester')).cookie;
+  const cookieB = (await registerVerified(emailB, password, 'Bystander User')).cookie;
+  check(Boolean(cookieA && cookieB), 'two temporary users were created');
 
   r = await call('GET', '/users/me', { cookie: cookieA });
   check(r.status === 200 && r.json?.data?.user?.email === emailA && r.json.data.user.fullName === 'Profile Tester',
@@ -158,7 +157,7 @@ async function main() {
   const after = await prisma.user.findUnique({ where: { email: emailA } });
   check(
     after && after.id === before.id && after.role === 'CUSTOMER' && after.isActive === true &&
-      after.createdAt.getTime() === before.createdAt.getTime() && after.passwordHash === before.passwordHash,
+    after.createdAt.getTime() === before.createdAt.getTime() && after.passwordHash === before.passwordHash,
     'the database row keeps its id, role, isActive, createdAt and password hash',
   );
   check((await prisma.user.findUnique({ where: { email: 'hacker@example.com' } })) === null, 'no account with the attempted new email exists');
@@ -197,6 +196,8 @@ async function main() {
 
   r = await call('PATCH', '/users/me/password', { cookie: cookieA, body: { currentPassword: password, newPassword } });
   check(r.status === 200 && r.json?.success === true, 'the correct current password and a valid new one return 200');
+  const refreshedCookie = cookieFrom(r.setCookie);
+  check(Boolean(refreshedCookie), 'the password change issues a fresh session cookie');
   check(!JSON.stringify(r.json).includes('passwordHash'), 'the change-password response contains no password data');
   const changed = await prisma.user.findUnique({ where: { email: emailA } });
   check(changed.passwordHash !== before.passwordHash && changed.passwordHash.startsWith('$2'), 'a new bcrypt hash was stored');
@@ -208,8 +209,9 @@ async function main() {
   r = await call('POST', '/auth/login', { body: { email: emailA, password: newPassword } });
   check(r.status === 200 && r.json?.data?.user?.email === emailA, 'logging in with the NEW password works');
   r = await call('GET', '/users/me', { cookie: cookieA });
-  check(r.status === 200, 'the existing session stays valid (known JWT tradeoff, see PROJECT_STATE.md)');
-
+  check(r.status === 401, 'the old session is invalidated by the password change');
+  r = await call('GET', '/users/me', { cookie: refreshedCookie });
+  check(r.status === 200, 'the fresh session works');
   console.log(failures === 0 ? '\nAll checks passed.' : `\n${failures} check(s) FAILED. Copy this output and send it to me.`);
 }
 

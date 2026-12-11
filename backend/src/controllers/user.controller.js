@@ -1,7 +1,7 @@
+import { setAuthCookie } from '../config/cookies.js';
 import * as userService from '../services/user.service.js';
 import { sendSuccess } from '../utils/response.js';
 
-// req.user was loaded fresh from the database by the authenticate middleware
 export function getMe(req, res) {
   sendSuccess(res, { user: req.user });
 }
@@ -12,6 +12,7 @@ export async function updateMe(req, res) {
 }
 
 export async function changePassword(req, res) {
-  await userService.changePassword(req.user.id, req.body);
+  const token = await userService.changePassword(req.user.id, req.body);
+  setAuthCookie(res, token);
   sendSuccess(res, null);
 }
