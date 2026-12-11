@@ -1,320 +1,124 @@
-# Clothing Store - Database Design
+# Thiết kế cơ sở dữ liệu – Clothing Store
 
-## 1. Overview
+**Bản đồng bộ Backend ngày 11/12/2026** | PostgreSQL 17 (môi trường nhóm) | Prisma 6.19.3 (package-lock.json) | 15 bảng nghiệp vụ.
 
-The Clothing Store database supports user accounts, role-based access, product categories, products, product images, size/color variants, shopping carts, orders, order status history, and Mix & Match outfit planning.
+Bản này sử dụng schema, migration và seed của `feature/backend` trong gói `backend-latest.zip` ngày 11/12. Không ghép lịch sử migration của bản Database 07/12 vào lịch sử này. Bản cũ vẫn nằm trong lịch sử Git (commit `6594fea`) và cơ sở dữ liệu cũ `clothing_store` không bị tác động. Chưa triển khai Wishlist.
 
-- Database: PostgreSQL
-- ORM: Prisma
-- Design status: v1.1 additive implementation for team review; original 10 tables retained, 5 tables added
+## 1. Sơ đồ ERD
 
-## 2. Entity Relationship Diagram
+![ERD 15 bảng](erd.png)
 
-![Database ERD](./erd.png)
+Tên bảng PostgreSQL trùng tên model Prisma (số ít, phân biệt chữ hoa/thường khi viết SQL). `_prisma_migrations` là bảng kỹ thuật, không tính trong 15 bảng nghiệp vụ.
 
-PK = Primary Key, FK = Foreign Key, UQ = Unique constraint.
+## 2. Danh sách bảng
 
-## 3. Database Tables (15 business tables)
-
-### 3.1 Roles
-
-Stores ADMIN, STAFF and CUSTOMER roles.
-
-| Field | Data type | Constraints |
+| Bảng | Chức năng | Nội dung chính |
 |---|---|---|
-| id | INTEGER | PK |
-| name | VARCHAR(50) | NOT NULL, UNIQUE |
+| `User` | Tài khoản và phân quyền | Email duy nhất, chữ thường; passwordHash, role, isActive, emailVerifiedAt, tokenVersion. |
+| `Category` | Danh mục | name, slug duy nhất; outfitSlot xác định vị trí phối đồ. |
+| `Product` | Sản phẩm | basePrice, slug, season, audience, occasions, isFeatured, isActive. |
+| `ProductVariant` | Biến thể | SKU duy nhất; size, colorName, colorHex, stockQuantity, priceOverride, isActive. |
+| `ProductImage` | Ảnh sản phẩm | url, altText, color tùy chọn, sortOrder, isPrimary. |
+| `Style` | Phong cách | name và slug duy nhất; mô tả. |
+| `ProductStyle` | Liên kết sản phẩm – phong cách | Khóa chính ghép productId + styleId. |
+| `Cart` | Giỏ hàng | userId duy nhất; tối đa một giỏ mỗi tài khoản. |
+| `CartItem` | Chi tiết giỏ | Một dòng cho mỗi cặp cartId + variantId; quantity > 0. |
+| `Order` | Đơn hàng | orderNumber duy nhất; người nhận, điện thoại, địa chỉ, COD, subtotal, shippingFee, totalAmount, status. |
+| `OrderItem` | Chi tiết đơn hàng | Snapshot tên, SKU, size, màu, ảnh, đơn giá; khóa ngoại sản phẩm/biến thể có thể NULL. |
+| `OrderStatusHistory` | Lịch sử đơn hàng | Trạng thái, người thay đổi (tùy chọn), ghi chú và thời điểm. |
+| `SavedOutfit` | Bộ phối đồ đã lưu | userId, tên, ngân sách, styleId/occasion tùy chọn. |
+| `SavedOutfitItem` | Sản phẩm trong bộ phối đồ | savedOutfitId, productId, slot; không trùng sản phẩm trong một bộ. |
+| `OtpCode` | Xác thực email / quên mật khẩu | Mã OTP và reset token dạng hash; mục đích, thời hạn, số lần thử, thời điểm sử dụng/xác minh. |
 
-### 3.2 Users
+## 3. Quan hệ và quy tắc xóa
 
-Stores user accounts and profile information.
+| Bảng con | Khóa ngoại | Bảng cha | Số bản ghi cha cho mỗi bản ghi con | ON DELETE |
+|---|---|---|---|---|
+| `Product` | `categoryId` | `Category` | 1 | Restrict |
+| `ProductVariant` | `productId` | `Product` | 1 | Cascade |
+| `ProductImage` | `productId` | `Product` | 1 | Cascade |
+| `ProductStyle` | `productId` | `Product` | 1 | Cascade |
+| `ProductStyle` | `styleId` | `Style` | 1 | Cascade |
+| `Cart` | `userId` | `User` | 1 | Cascade |
+| `CartItem` | `cartId` | `Cart` | 1 | Cascade |
+| `CartItem` | `variantId` | `ProductVariant` | 1 | Cascade |
+| `Order` | `userId` | `User` | 1 | Restrict |
+| `OrderItem` | `orderId` | `Order` | 1 | Cascade |
+| `OrderItem` | `productId` | `Product` | 0..1 | SetNull |
+| `OrderItem` | `variantId` | `ProductVariant` | 0..1 | SetNull |
+| `OrderStatusHistory` | `orderId` | `Order` | 1 | Cascade |
+| `OrderStatusHistory` | `changedById` | `User` | 0..1 | SetNull |
+| `SavedOutfit` | `userId` | `User` | 1 | Cascade |
+| `SavedOutfit` | `styleId` | `Style` | 0..1 | SetNull |
+| `SavedOutfitItem` | `savedOutfitId` | `SavedOutfit` | 1 | Cascade |
+| `SavedOutfitItem` | `productId` | `Product` | 1 | Cascade |
+| `OtpCode` | `userId` | `User` | 1 | Cascade |
 
-| Field | Data type | Constraints |
+Mỗi `User` có tối đa một `Cart` vì `Cart.userId` unique. `ProductStyle` biểu diễn quan hệ N–N. `OrderItem` giữ snapshot để đơn hàng cũ không đổi khi sửa sản phẩm; khóa ngoại nullable dùng `SetNull`. `User` được vô hiệu hóa qua `isActive` theo service, không xóa trực tiếp. Các quan hệ Cascade chỉ mô tả hành vi FK, không phải quyền xóa nghiệp vụ.
+
+## 4. Kiểu dữ liệu và ràng buộc
+
+- Tiền: `Decimal(12,2)`, đơn vị VND. Giá hiệu lực của biến thể = `priceOverride` nếu có, ngược lại `basePrice`. Backend có chuyển giá sang số khi tính/serialize, không khẳng định mọi phép tính đều dùng Decimal.
+- Unique: email, tên/slug danh mục và phong cách, slug sản phẩm, SKU, orderNumber, resetTokenHash (nullable); cặp (productId, size, colorName), (cartId, variantId), (savedOutfitId, productId), và khóa chính ghép của ProductStyle.
+- 13 CHECK constraints trong hai migration bổ sung: giá gốc > 0; giá biến thể null hoặc > 0; tồn kho >= 0; colorHex null hoặc đúng mẫu #RRGGBB; sortOrder >= 0; quantity > 0 ở CartItem và OrderItem; unitPrice >= 0; subtotal và shippingFee >= 0; totalAmount = subtotal + shippingFee; budget > 0; email chữ thường; attempts OTP >= 0.
+- Index phục vụ tìm kiếm theo danh mục, giá, trạng thái, size/màu, GIN cho occasions, lịch sử theo thời gian, ảnh theo (productId, color), OTP theo (userId, purpose, createdAt) và expiresAt.
+- Ảnh chính duy nhất và màu ảnh thuộc biến thể cùng sản phẩm do `adminImage.service.js` kiểm soát bằng transaction/khóa sản phẩm. Schema mới không có partial unique index ảnh chính như bản cũ; không tự thêm constraint để tránh lệch migration của nhóm.
+
+## 5. Enum
+
+- `UserRole`: `CUSTOMER`, `ADMIN`.
+- `OutfitSlot`: `TOP`, `BOTTOM`, `OUTERWEAR`, `FULL_BODY`, `SHOES`, `ACCESSORY`.
+- `Occasion`: `SCHOOL`, `WORK`, `EVERYDAY`, `GOING_OUT`, `PARTY`.
+- `Season`: `SPRING_SUMMER`, `FALL_WINTER`, `ALL_SEASON`.
+- `Audience`: `MEN`, `WOMEN`, `UNISEX`.
+- `OrderStatus`: `PENDING`, `CONFIRMED`, `SHIPPING`, `DELIVERED`, `CANCELLED`.
+- `PaymentMethod`: `COD`.
+- `OtpPurpose`: `VERIFY_EMAIL`, `RESET_PASSWORD`.
+
+## 6. Luồng nghiệp vụ và đối chiếu Backend
+
+| Nghiệp vụ | Database | Code đã đọc |
 |---|---|---|
-| id | INTEGER | PK |
-| roleId | INTEGER | NOT NULL, FK -> Roles.id |
-| fullName | VARCHAR(100) | NOT NULL |
-| email | VARCHAR(255) | NOT NULL, UNIQUE |
-| passwordHash | VARCHAR(255) | NOT NULL |
-| phone | VARCHAR(20) | Optional |
-| createdAt | TIMESTAMP | NOT NULL, default current timestamp |
-| updatedAt | TIMESTAMP | NOT NULL, updated on modification |
+| Đăng ký, xác minh, đăng nhập, đặt lại mật khẩu | User, OtpCode | auth.service.js, otp.service.js, middleware/auth.js |
+| Danh mục, tìm kiếm, ảnh, biến thể | Category, Product, ProductVariant, ProductImage, Style, ProductStyle | product.service.js, adminImage.service.js, adminVariant.service.js |
+| Giỏ hàng | Cart, CartItem | cart.service.js dùng unique userId và khóa dòng khi cập nhật |
+| Đặt/hủy hàng, quản lý tồn kho | Order, OrderItem, OrderStatusHistory, ProductVariant | order.service.js, adminOrder.service.js; transaction, kiểm tra tồn kho, hoàn kho khi hủy theo trạng thái |
+| Gợi ý và lưu phối đồ | Category.outfitSlot, Product metadata, ProductStyle, SavedOutfit, SavedOutfitItem | outfitFinder.service.js, savedOutfit.service.js, outfitRules.js |
 
-Passwords must be hashed with bcrypt before being stored. Public registration must not allow users to choose privileged roles.
+### Mix & Match
 
-### 3.3 Categories
+- Lọc sản phẩm theo phong cách, dịp, mùa, đối tượng; xét tồn kho và giá hiệu lực biến thể.
+- Bộ hợp lệ: TOP + BOTTOM + SHOES hoặc FULL_BODY + SHOES; có thể thêm OUTERWEAR và ACCESSORY, tối đa một sản phẩm mỗi slot (kiểm tra ở service). Giới hạn 2–5 món.
+- Lưu bộ bằng SavedOutfit và SavedOutfitItem. Không lưu giá hay biến thể cố định trong bộ; khi mở lại service tính theo giá và biến thể khả dụng hiện tại, khác với snapshot của OrderItem.
+- Không đồng nhất SavedOutfit với Wishlist.
 
-Stores clothing categories.
+### OTP và ảnh theo màu
 
-| Field | Data type | Constraints |
-|---|---|---|
-| id | INTEGER | PK |
-| name | VARCHAR(100) | NOT NULL, UNIQUE |
-| description | TEXT | Optional |
-| createdAt | TIMESTAMP | NOT NULL, default current timestamp |
-| slug | VARCHAR(200) | Optional, UNIQUE |
-| outfitSlot | OutfitSlot | Optional; required by service for outfit suggestions |
+- OtpCode lưu codeHash (HMAC-SHA256), mục đích VERIFY_EMAIL / RESET_PASSWORD, expiresAt, attempts, usedAt/verifiedAt; reset token lưu hash và thời hạn riêng.
+- Theo otp.service.js: OTP 5 phút, reset token 10 phút, tối đa 5 lần thử, gửi lại sau 60 giây và tối đa 5 lần/giờ cho mỗi user/purpose. Các giới hạn này thuộc service, không phải toàn bộ do CHECK ở DB.
+- `User.emailVerifiedAt` dùng xác minh email; `tokenVersion` thay đổi khi đặt lại mật khẩu để vô hiệu hóa token cũ. Không ghi mã OTP thật hoặc secret vào Git.
+- `ProductImage.color` tùy chọn; null là ảnh chung. Index hỗ trợ tìm ảnh theo màu. Seed hiện tạo 2 ảnh placeholder/sản phẩm và không gán màu, vì vậy cần kiểm thử riêng với ảnh theo màu khi tích hợp.
 
-### 3.4 Products
+## 7. Các thay đổi so với Database 07/12
 
-Stores general product information and base prices.
-
-| Field | Data type | Constraints |
-|---|---|---|
-| id | INTEGER | PK |
-| categoryId | INTEGER | NOT NULL, FK -> Categories.id |
-| name | VARCHAR(200) | NOT NULL |
-| description | TEXT | Optional |
-| price | DECIMAL(12,2) | NOT NULL, greater than 0 |
-| isActive | BOOLEAN | NOT NULL, default true |
-| createdAt | TIMESTAMP | NOT NULL, default current timestamp |
-| updatedAt | TIMESTAMP | NOT NULL, updated on modification |
-| slug | VARCHAR(250) | Optional, UNIQUE |
-| season | Season | NOT NULL, default ALL_SEASON |
-| audience | Audience | NOT NULL, default UNISEX |
-| occasions | Occasion[] | NOT NULL, default empty array; GIN index |
-
-### 3.5 ProductImages
-
-Stores image URLs for each product.
-
-| Field | Data type | Constraints |
-|---|---|---|
-| id | INTEGER | PK |
-| productId | INTEGER | NOT NULL, FK -> Products.id |
-| imageUrl | TEXT | NOT NULL |
-| isPrimary | BOOLEAN | NOT NULL, default false |
-
-A product may have multiple images, with at most one primary image.
-
-### 3.6 ProductVariants
-
-Stores size, color and stock for each product variant.
-
-| Field | Data type | Constraints |
-|---|---|---|
-| id | INTEGER | PK |
-| productId | INTEGER | NOT NULL, FK -> Products.id |
-| sku | VARCHAR(50) | NOT NULL, UNIQUE |
-| size | VARCHAR(20) | NOT NULL |
-| color | VARCHAR(50) | NOT NULL |
-| stock | INTEGER | NOT NULL, default 0, non-negative |
-| colorHex | VARCHAR(7) | Optional, format #RRGGBB |
-| priceOverride | DECIMAL(12,2) | Optional, greater than 0; null uses Products.price |
-
-Unique combination: (productId, size, color).
-
-### 3.7 Carts
-
-Stores customer shopping carts.
-
-| Field | Data type | Constraints |
-|---|---|---|
-| id | INTEGER | PK |
-| userId | INTEGER | NOT NULL, FK -> Users.id |
-| isActive | BOOLEAN | NOT NULL, default true |
-| createdAt | TIMESTAMP | NOT NULL, default current timestamp |
-| updatedAt | TIMESTAMP | NOT NULL, updated on modification |
-
-Each customer can have at most one active cart.
-
-### 3.8 CartItems
-
-Stores variants and quantities in a cart.
-
-| Field | Data type | Constraints |
-|---|---|---|
-| id | INTEGER | PK |
-| cartId | INTEGER | NOT NULL, FK -> Carts.id |
-| variantId | INTEGER | NOT NULL, FK -> ProductVariants.id |
-| quantity | INTEGER | NOT NULL, greater than 0 |
-
-Unique combination: (cartId, variantId).
-
-### 3.9 Orders
-
-Stores order details, delivery information and status.
-
-| Field | Data type | Constraints |
-|---|---|---|
-| id | INTEGER | PK |
-| userId | INTEGER | NOT NULL, FK -> Users.id |
-| receiverName | VARCHAR(100) | NOT NULL |
-| phone | VARCHAR(20) | NOT NULL |
-| shippingAddress | TEXT | NOT NULL |
-| totalAmount | DECIMAL(12,2) | NOT NULL, non-negative |
-| status | ENUM | NOT NULL, default PENDING |
-| createdAt | TIMESTAMP | NOT NULL, default current timestamp |
-| updatedAt | TIMESTAMP | NOT NULL, updated on modification |
-
-Proposed order statuses: PENDING, CONFIRMED, SHIPPING, COMPLETED, CANCELLED. Allowed transitions and cancellation rules require team review.
-
-### 3.10 OrderItems
-
-Stores purchased variants and purchase-time information.
-
-| Field | Data type | Constraints |
-|---|---|---|
-| id | INTEGER | PK |
-| orderId | INTEGER | NOT NULL, FK -> Orders.id |
-| variantId | INTEGER | NOT NULL, FK -> ProductVariants.id |
-| productName | VARCHAR(200) | NOT NULL |
-| size | VARCHAR(20) | NOT NULL |
-| color | VARCHAR(50) | NOT NULL |
-| unitPrice | DECIMAL(12,2) | NOT NULL, greater than 0 |
-| quantity | INTEGER | NOT NULL, greater than 0 |
-
-Product name, size, color and price are saved at purchase time so later product updates do not change order history.
-
-### 3.11 Styles
-
-| Field | Data type | Constraints |
-|---|---|---|
-| id | INTEGER | PK |
-| name | VARCHAR(100) | NOT NULL, UNIQUE |
-| slug | VARCHAR(150) | NOT NULL, UNIQUE |
-| description | TEXT | Optional |
-| createdAt | TIMESTAMP(3) | NOT NULL, default current timestamp |
-| updatedAt | TIMESTAMP(3) | NOT NULL, updated by Prisma |
-
-### 3.12 ProductStyles
-
-| Field | Data type | Constraints |
-|---|---|---|
-| productId | INTEGER | PK part, FK -> Products.id |
-| styleId | INTEGER | PK part, FK -> Styles.id |
-
-### 3.13 SavedOutfits
-
-| Field | Data type | Constraints |
-|---|---|---|
-| id | INTEGER | PK |
-| userId | INTEGER | NOT NULL, FK -> Users.id |
-| name | VARCHAR(150) | NOT NULL |
-| budget | DECIMAL(12,2) | NOT NULL, >= 0 |
-| styleId | INTEGER | Optional, FK -> Styles.id |
-| occasion | Occasion | Optional |
-| createdAt | TIMESTAMP(3) | NOT NULL, default current timestamp |
-
-### 3.14 SavedOutfitItems
-
-| Field | Data type | Constraints |
-|---|---|---|
-| id | INTEGER | PK |
-| savedOutfitId | INTEGER | NOT NULL, FK -> SavedOutfits.id |
-| productId | INTEGER | NOT NULL, FK -> Products.id |
-| slot | OutfitSlot | NOT NULL |
-
-Unique pair (savedOutfitId, productId). A partial unique index allows at most one item per slot except ACCESSORY. Multiple accessories are allowed if products differ.
-
-### 3.15 OrderStatusHistories
-
-| Field | Data type | Constraints |
-|---|---|---|
-| id | INTEGER | PK |
-| orderId | INTEGER | NOT NULL, FK -> Orders.id |
-| status | OrderStatus | NOT NULL |
-| note | TEXT | Optional |
-| changedById | INTEGER | Optional, FK -> Users.id |
-| createdAt | TIMESTAMP(3) | NOT NULL, default current timestamp |
-
-The backend records each status change in the same transaction as Orders.status. Existing history is not invented during migration.
-
-### 3.16 Mix & Match enums
-
-| Enum | Values |
+| Trước | Sau |
 |---|---|
-| OutfitSlot | TOP, BOTTOM, OUTERWEAR, FULL_BODY, SHOES, ACCESSORY |
-| Occasion | SCHOOL, WORK, EVERYDAY, GOING_OUT, PARTY |
-| Season | SPRING_SUMMER, FALL_WINTER, ALL_SEASON |
-| Audience | MEN, WOMEN, UNISEX |
+| Prisma 7.10.1, prisma.config.mjs | Prisma 6.19.3, datasource URL trong schema |
+| Bảng số nhiều, @@map | Tên model số ít, không @@map |
+| Roles + roleId; ADMIN/STAFF/CUSTOMER | UserRole enum ADMIN/CUSTOMER; bỏ Roles/STAFF theo Backend |
+| price, stock, color, imageUrl | basePrice, stockQuantity, colorName, url; ảnh có color riêng |
+| Cart có isActive, có thể nhiều bản ghi | Cart.userId unique, tối đa một giỏ/user |
+| COMPLETED, phone, tổng tiền đơn | DELIVERED, receiverPhone, orderNumber, subtotal, shippingFee, COD; snapshot mở rộng |
+| Không OTP | OtpCode + emailVerifiedAt + tokenVersion |
+| 2 migration và seed SQL | 4 migration chính thức của Backend và seed.js/verify.js |
 
-## 4. Relationships
+## 8. Kiểm tra và các điểm cần nhóm xác nhận
 
-All relationships below are one-to-many (one parent may have zero or many child records; each child references one parent unless its foreign key is optional).
+- Đã đối chiếu tĩnh schema, khóa ngoại, migration, package-lock, seed và các service trong hai ZIP ngày 11/12. Bản 07/12 đã chạy PostgreSQL trên PC; kết quả đó **không phải** kết quả kiểm thử bản 11/12.
+- Ngày 11/12/2026 đã kiểm thử bản Backend mới trên laptop với PostgreSQL 17 và DB riêng `fashion_store_review`: validate, generate Prisma Client 6.19.3, deploy cả 4 migration, seed và verify đều thành công. `verify.js` báo `All checks passed.`; pgAdmin xác nhận 15 bảng nghiệp vụ. Seed báo 3 user, 13 category, 6 style, 48 product, 396 variant, 4 order. Kiểm thử API và giao diện vẫn chưa thực hiện.
+- `verify.js` của Backend kiểm tra dữ liệu mẫu, catalog, đơn hàng và 12 CHECK cũ; chưa có bài kiểm tra riêng OTP hoặc màu ảnh mới. Đã xác nhận 11 cột của OtpCode, ProductImage.color, User.emailVerifiedAt và User.tokenVersion bằng truy vấn metadata trên pgAdmin. Chưa chạy riêng truy vấn CHECK/index hoặc thử CHECK OTP ở database-setup.md. Không khẳng định kiểm thử OTP end-to-end đã hoàn tất.
+- Migration OTP đánh dấu mọi user có trước migration là đã xác minh (`emailVerifiedAt = NOW()`); chỉ phù hợp nếu nhóm chủ động chấp nhận tài khoản cũ đã được tin cậy. Nếu có dữ liệu thật cần xác nhận chính sách trước triển khai.
+- Các script kiểm thử API tham chiếu `backend/scripts/` không có trong ZIP được gửi; không thể xác nhận chúng hay tài nguyên ảnh frontend. Chưa thấy Wishlist; không bổ sung ngoài phạm vi.
+- Hai lịch sử migration không tương thích. Không chạy bản mới vào `clothing_store` cũ, không `migrate reset`/`db push` để chữa xung đột. Nếu cần chuyển dữ liệu cũ thật sự, phải có kế hoạch mapping và backup riêng.
 
-| Parent | Child | Foreign key |
-|---|---|---|
-| Roles | Users | roleId |
-| Users | Carts | userId |
-| Users | Orders | userId |
-| Categories | Products | categoryId |
-| Products | ProductImages | productId |
-| Products | ProductVariants | productId |
-| Carts | CartItems | cartId |
-| ProductVariants | CartItems | variantId |
-| Orders | OrderItems | orderId |
-| ProductVariants | OrderItems | variantId |
-
-| Products | ProductStyles | productId |
-| Styles | ProductStyles | styleId |
-| Users | SavedOutfits | userId |
-| Styles | SavedOutfits | styleId (optional) |
-| SavedOutfits | SavedOutfitItems | savedOutfitId |
-| Products | SavedOutfitItems | productId |
-| Orders | OrderStatusHistories | orderId |
-| Users | OrderStatusHistories | changedById (optional) |
-
-## 5. Constraints and Data Integrity
-
-- Primary keys are generated integer IDs except ProductStyles, which uses a composite key.
-- Email and SKU must be unique. Email should be normalized before registration.
-- Stock cannot be negative. Product prices and item quantities must be positive.
-- Use PostgreSQL CHECK constraints for numeric rules and partial unique indexes for one active cart per user and one primary image per product. These are implemented in the initial SQL migration. The new migration adds a positive priceOverride check, colorHex format check, non-negative outfit budget and one non-accessory product per slot.
-- Index foreign key columns and commonly used search/filter fields where appropriate. Avoid duplicate indexes on columns already covered by unique constraints.
-- Use decimal values instead of floating-point values for money.
-- Keep product information separate from categories, images and variants to reduce unnecessary duplication.
-- Order snapshots and stored order totals intentionally preserve historical transaction information. The backend must calculate totals from trusted prices and quantities.
-- Create orders and deduct stock in a transaction with concurrency-safe stock checks to prevent overselling.
-
-## 6. Deletion Rules
-
-| Relationship | On delete |
-|---|---|
-| Roles -> Users | RESTRICT |
-| Users -> Carts | RESTRICT |
-| Users -> Orders | RESTRICT |
-| Categories -> Products | RESTRICT |
-| Products -> ProductImages | CASCADE |
-| Products -> ProductVariants | RESTRICT |
-| Carts -> CartItems | CASCADE |
-| ProductVariants -> CartItems | RESTRICT |
-| Orders -> OrderItems | RESTRICT |
-| ProductVariants -> OrderItems | RESTRICT |
-
-| Products -> ProductStyles | CASCADE |
-| Styles -> ProductStyles | CASCADE |
-| Users -> SavedOutfits | CASCADE |
-| Styles -> SavedOutfits | SET NULL |
-| SavedOutfits -> SavedOutfitItems | CASCADE |
-| Products -> SavedOutfitItems | CASCADE |
-| Orders -> OrderStatusHistories | RESTRICT |
-| Users -> OrderStatusHistories | SET NULL |
-
-Use Products.isActive to remove a product from the storefront without destroying purchase history. Order history should not be hard-deleted through normal application operations. Final deletion behavior must be reviewed with Backend before implementation.
-
-## 7. Security and Access
-
-- ADMIN, STAFF and CUSTOMER permissions must be enforced by the backend.
-- Customers can only access their own carts, orders and saved outfits.
-- Password hashes must never be returned by the API.
-- Database credentials must be stored in .env and excluded from Git.
-
-## 8. Mix & Match business rules (for Backend review)
-
-- Filter active products by category slot, occasion, season, audience and style. Categories without a slot are excluded until classified; empty occasions mean unclassified, not every occasion.
-- Use a product's base price or the selected variant priceOverride when present. A saved outfit references products, not specific size/color variants; select valid in-stock variants before adding to cart.
-- Budget is the customer's target, not an order total or a locked price. Calculate actual outfit cost from current eligible variants; verify stock and budget at application level.
-- TOP + BOTTOM is an alternative to FULL_BODY. Do not combine these in the same outfit; the service must enforce this and check that item slot matches the product category. OUTERWEAR, SHOES and ACCESSORY are optional. These cross-row rules are not enforced by SQL CHECK.
-- Saved outfits are not a wishlist and do not reserve inventory. No Wishlist tables are included.
-- Order status history uses the existing COMPLETED status (not DELIVERED); preserve the existing role table, STAFF, cart design, field names, and deletion rules for old relations. Do not hard-delete orders. Product removal from a saved outfit follows the new cascade relationship; prefer deactivation in ordinary use.
-- Optional slugs and category slots avoid breaking existing product/category create operations; existing real records should be classified by authorized staff rather than guessed in migration.
-- New Prisma Client generation and application integration are for Backend coordination. The original migration is unchanged; the new migration is additive.
-
-## 9. Review checklist
-
-- [x] Preserve the original ten tables and initial migration.
-- [x] Add five models and Mix & Match metadata.
-- [x] Update ERD, migration, demo seed and setup documentation.
-- [ ] Validate and deploy on PostgreSQL/Prisma on the team's machine.
-- [ ] Review new model/field names, business rules and integration with Backend.
+Xem [hướng dẫn cài đặt và kiểm thử](database-setup.md).

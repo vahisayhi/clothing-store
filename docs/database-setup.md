@@ -1,182 +1,159 @@
-# Clothing Store - Hướng dẫn cài đặt cơ sở dữ liệu
+# Hướng dẫn cài đặt và kiểm thử Database
 
-## 1. Yêu cầu môi trường
+Bản đồng bộ Backend ngày 11/12/2026. Yêu cầu: Git, Node.js >=20 (khuyến nghị Node 24 theo môi trường nhóm), npm, PostgreSQL 17 và pgAdmin 4 (tùy chọn). Phiên bản Prisma và Client được khóa ở 6.19.3 trong `backend/package-lock.json`.
 
-- PostgreSQL 17 (đã kiểm thử trên phiên bản 17.12) và pgAdmin 4.
-- Node.js 24 và npm (đã kiểm thử với Node.js 24.22.1).
-- Prisma CLI 7.10.1, chạy thông qua npm mà không cần thay đổi các thư viện của Backend.
-- Có quyền truy cập repository và các file Database trên branch `feature/database` (hoặc branch đã tích hợp sau khi review).
+## 1. Chuẩn bị mã nguồn
 
-Chạy các lệnh trong PowerShell tại thư mục gốc của dự án. Nếu PowerShell chặn chạy script npm, sử dụng `npm.cmd` và `npx.cmd` như hướng dẫn bên dưới.
-
-## 2. Cấu trúc các file Database
-
-```text
-backend/prisma/
-  schema.prisma
-  prisma.config.mjs
-  migrations/
-    20261128113247_init/migration.sql
-    20261207160000_mix_match/migration.sql
-    migration_lock.toml
-  seed.sql
-  seed-mix-match.sql
-  test-mix-match.sql
-```
-
-Tài liệu thiết kế và sơ đồ ERD nằm trong `docs/database-design.md` và `docs/erd.png`.
-
-## 3. Tạo Database trên máy cá nhân
-
-Khởi động PostgreSQL. Trong pgAdmin, kết nối với server trên máy và tạo Database có tên `clothing_store`. Thông tin kết nối dùng khi phát triển trên máy cá nhân: host `localhost`, port `5432`, schema `public`.
-
-Thiết lập chuỗi kết nối trong phiên PowerShell hiện tại. Khi Terminal yêu cầu mật khẩu, nhập mật khẩu PostgreSQL của máy mình:
+Chạy PowerShell. Cần thư mục Backend đầy đủ có `package.json`, `package-lock.json`, `src/` và `prisma/`. Nhánh `feature/database` chỉ chứa Database và Docs nên không thể chạy `npm ci` từ nhánh đó một mình. Khi nhóm chưa merge, có thể kiểm thử trong bản clone riêng của `feature/backend`:
 
 ```powershell
-$pw = Read-Host "PostgreSQL password" -AsSecureString
+git clone --single-branch -b feature/backend https://github.com/vahisayhi/clothing-store.git D:/clothing-store-backend-review
+cd D:/clothing-store-backend-review/backend
+npm.cmd ci
+```
+
+Nếu đã có bản clone hoặc nhóm đã tích hợp, mở thư mục `backend` của bản đó thay vì clone lại. Kiểm tra `git status` và commit/branch đang dùng. Không sửa `src/`, `package.json`, `package-lock.json` của người phụ trách Backend.
+
+## 2. Tạo Database thử nghiệm mới
+
+Trong pgAdmin 4, kết nối PostgreSQL local rồi chuột phải Databases → Create → Database. Tạo `fashion_store_review` (Owner: postgres trên máy cá nhân). Nếu tên này đã tồn tại, chọn tên mới chưa có dữ liệu và đổi tên trong URL bên dưới. Tuyệt đối không dùng `clothing_store` cũ, vì hai bộ migration khác nhau. Tên mặc định trong `.env.example` Backend là `fashion_store`; có thể dùng tên đó nếu xác nhận là DB demo trống và không phải DB của thành viên khác.
+
+Tại thư mục `backend`, đặt biến kết nối trong Terminal hiện tại:
+
+```powershell
+$pw = Read-Host "Nhap mat khau PostgreSQL" -AsSecureString
 $encoded = [uri]::EscapeDataString([System.Net.NetworkCredential]::new("", $pw).Password)
-$env:DATABASE_URL = "postgresql://postgres:${encoded}@localhost:5432/clothing_store?schema=public"
+$env:DATABASE_URL = "postgresql://postgres:${encoded}@localhost:5432/fashion_store_review?schema=public"
+Remove-Variable pw,encoded
 ```
 
-Ví dụ này sử dụng tài khoản quản trị `postgres` trên máy cá nhân chỉ để thiết lập Database. Khi sử dụng ngoài môi trường phát triển cục bộ, cần dùng mật khẩu mạnh và tài khoản ứng dụng được giới hạn quyền phù hợp. Khi mở Terminal mới, phải thiết lập lại biến môi trường. Tuyệt đối không commit mật khẩu hoặc chuỗi kết nối thật lên GitHub. Khi tích hợp ứng dụng, người phụ trách Backend cần cấu hình `DATABASE_URL` trong file `.env` cục bộ của Backend (đã được loại khỏi Git), còn `.env.example` chỉ chứa giá trị minh họa.
+Nếu dùng `.env` cục bộ, điền DATABASE_URL theo mẫu trong `.env.example` (không commit `.env`, mật khẩu, JWT_SECRET hay OTP_SECRET). Không chia sẻ URL thật. Biến môi trường ở trên chỉ tồn tại trong Terminal hiện tại. Khi mở Terminal mới, thiết lập lại. Tài khoản postgres chỉ dùng cho môi trường local; môi trường thật dùng quyền tối thiểu.
 
-Ví dụ định dạng chuỗi kết nối (chỉ là giá trị minh họa):
+## 3. Kiểm tra schema và triển khai migration
 
-```text
-postgresql://USERNAME:PASSWORD@localhost:5432/clothing_store?schema=public
-```
-
-## 4. Kiểm tra schema và chạy Migration
+Chỉ tiếp tục nếu DATABASE_URL trỏ tới Database mới, trống, được phép kiểm thử. Chạy từng lệnh, dừng lại nếu có lỗi:
 
 ```powershell
-npx.cmd --yes --package=prisma@7.10.1 prisma validate --config=backend/prisma/prisma.config.mjs
-npx.cmd --yes --package=prisma@7.10.1 prisma migrate deploy --config=backend/prisma/prisma.config.mjs
-npx.cmd --yes --package=prisma@7.10.1 prisma migrate status --config=backend/prisma/prisma.config.mjs
+npx.cmd prisma --version
+npx.cmd prisma validate
+npx.cmd prisma generate
+npx.cmd prisma migrate deploy
+npx.cmd prisma migrate status
 ```
 
-Migration đầu tiên tạo 10 bảng nghiệp vụ và các ràng buộc ban đầu; migration mới bổ sung 5 bảng và metadata Mix & Match (tổng 15 bảng nghiệp vụ), không đổi tên hoặc xóa bảng cũ. Prisma cũng tự tạo bảng kỹ thuật `_prisma_migrations` để quản lý lịch sử Migration. Không sửa Migration đầu tiên sau khi đã áp dụng; nếu cần thay đổi cấu trúc sau này, hãy tạo Migration mới. Khi thay đổi schema, cần giữ lại các ràng buộc CHECK và các chỉ mục duy nhất có điều kiện đã bổ sung bằng SQL.
+4 migration chính thức theo thứ tự:
 
-## 5. Thêm dữ liệu mẫu (Seed Data)
+| Migration | Mục đích |
+|---|---|
+| `20261204060332_init` | Tạo 14 bảng ban đầu và các enum/index/FK |
+| `20261204062820_add_missing_check_constraints` | 12 CHECK constraints |
+| `20261210023106_add_product_image_color` | ProductImage.color và index |
+| `20261211061958_add_email_otp` | OtpCode, OtpPurpose, emailVerifiedAt, tokenVersion, CHECK attempts; backfill emailVerifiedAt |
 
-Nếu Database đã có dữ liệu, chỉ chạy migrate deploy; không chạy lại seed.sql. Nếu là Database demo cũ, có thể chạy riêng seed-mix-match.sql sau migration để bổ sung dữ liệu phối đồ. Không chạy seed trên dữ liệu thật.
+Không chỉnh SQL migration đã chạy và không ghép với hai migration cũ. Dự kiến 15 bảng nghiệp vụ, cộng bảng `_prisma_migrations`. Không chạy `migrate reset`/`db push` để xử lý xung đột.
 
-Chạy lệnh sau một lần trên Database phát triển đang trống dữ liệu nghiệp vụ, sau khi đã áp dụng Migration:
+## 4. Nạp dữ liệu mẫu và kiểm thử
+
+**Cảnh báo: `npm.cmd run db:seed` gọi seed.js, thực hiện TRUNCATE ... RESTART IDENTITY CASCADE và xóa dữ liệu hiện có (bao gồm OTP qua FK). Chỉ chạy trên DB demo mới/trống, không chạy trên DB thật hoặc DB chung.**
 
 ```powershell
-npx.cmd --yes --package=prisma@7.10.1 prisma db execute --file=backend/prisma/seed.sql --config=backend/prisma/prisma.config.mjs
+npm.cmd run db:seed
+npm.cmd run db:verify
 ```
 
-Sau khi seed gốc thành công, chạy thêm (chỉ trên Database demo):
+Số lượng dự kiến theo seed-data/catalog.js và seed.js: 3 user, 13 category, 6 style, 48 product, 396 variant (tổng theo màu × size), 96 ảnh placeholder, 4 order, ít nhất 4 status history, 1 saved outfit Campus Casual (3 sản phẩm). OtpCode dự kiến trống sau seed; tài khoản demo đã xác minh email. Ngày 11/12/2026, output seed xác nhận 3 user, 13 category, 6 style, 48 product, 396 variant và 4 order. Các số liệu chi tiết còn lại ở trên là dự kiến từ code, không phải kết quả đếm trực tiếp trong pgAdmin. Tài khoản và mật khẩu demo xem output seed; không dùng ngoài local. verify.js kiểm tra số lượng, tồn kho, catalog, tổng tiền, lịch sử đơn và ràng buộc; các thử nghiệm ghi dữ liệu sai được rollback. Nếu có FAIL thì không coi bản mới đã kiểm thử đạt.
 
-```powershell
-npx.cmd --yes --package=prisma@7.10.1 prisma db execute --file=backend/prisma/seed-mix-match.sql --config=backend/prisma/prisma.config.mjs
-```
-
-Seed Mix & Match kiểm tra dữ liệu demo gốc, từ chối khi các bảng phối đồ đã có dữ liệu hoặc metadata mẫu đã cấu hình. Không chạy lại nếu đã thành công. Seed này phân loại 4 danh mục, bổ sung metadata 8 sản phẩm, 3 phong cách, 10 liên kết sản phẩm-phong cách, 1 bộ đồ gồm 2 sản phẩm và ghi nhận trạng thái hiện tại của đơn demo (không tạo lịch sử giả). File seed không cho phép ghi đè dữ liệu nghiệp vụ đã tồn tại. Không chạy file này trên môi trường production. Đường dẫn ảnh sản phẩm chỉ là URL minh họa. Tài khoản demo chứa mật khẩu đã băm bằng bcrypt, không lưu mật khẩu dạng văn bản thuần; việc đăng nhập bằng các tài khoản này chưa được kiểm thử. Khi chức năng xác thực sẵn sàng, sử dụng chức năng đăng ký của Backend hoặc quy trình tạo tài khoản kiểm thử đã được thống nhất để kiểm thử đăng nhập.
-
-| Bảng | Số bản ghi dự kiến |
-|---|---:|
-| Roles | 3 |
-| Users | 4 |
-| Categories | 4 |
-| Products | 8 |
-| ProductImages | 8 |
-| ProductVariants | 32 |
-| Carts | 2 |
-| CartItems | 2 |
-| Orders | 1 |
-| OrderItems | 2 |
-| Styles | 3 |
-| ProductStyles | 10 |
-| SavedOutfits | 1 |
-| SavedOutfitItems | 2 |
-| OrderStatusHistories | 1 |
-
-## 6. Kiểm tra dữ liệu bằng pgAdmin
-
-Mở Query Tool của Database `clothing_store` và chạy câu lệnh sau để kiểm tra số lượng bản ghi:
+## 5. Kiểm tra pgAdmin (Query Tool tại fashion_store_review)
 
 ```sql
-SELECT 'Roles' AS "Table", COUNT(*) AS "Total" FROM "Roles"
-UNION ALL SELECT 'Users', COUNT(*) FROM "Users"
-UNION ALL SELECT 'Categories', COUNT(*) FROM "Categories"
-UNION ALL SELECT 'Products', COUNT(*) FROM "Products"
-UNION ALL SELECT 'ProductImages', COUNT(*) FROM "ProductImages"
-UNION ALL SELECT 'ProductVariants', COUNT(*) FROM "ProductVariants"
-UNION ALL SELECT 'Carts', COUNT(*) FROM "Carts"
-UNION ALL SELECT 'CartItems', COUNT(*) FROM "CartItems"
-UNION ALL SELECT 'Orders', COUNT(*) FROM "Orders"
-UNION ALL SELECT 'OrderItems', COUNT(*) FROM "OrderItems"
-UNION ALL SELECT 'Styles', COUNT(*) FROM "Styles"
-UNION ALL SELECT 'ProductStyles', COUNT(*) FROM "ProductStyles"
-UNION ALL SELECT 'SavedOutfits', COUNT(*) FROM "SavedOutfits"
-UNION ALL SELECT 'SavedOutfitItems', COUNT(*) FROM "SavedOutfitItems"
-UNION ALL SELECT 'OrderStatusHistories', COUNT(*) FROM "OrderStatusHistories";
+SELECT table_name FROM information_schema.tables
+WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+  AND table_name <> '_prisma_migrations'
+ORDER BY table_name;
 ```
 
-Kiểm tra quan hệ giữa sản phẩm, danh mục và biến thể sản phẩm:
+Dự kiến 15 dòng. Kiểm tra các cột mới và CHECK OTP:
 
 ```sql
-SELECT p."name" AS "Product", c."name" AS "Category",
-       v."size", v."color", v."stock", p."price"
-FROM "Products" p
-JOIN "Categories" c ON p."categoryId" = c."id"
-JOIN "ProductVariants" v ON p."id" = v."productId"
-ORDER BY p."id";
-```
+SELECT table_name, column_name, data_type, is_nullable
+FROM information_schema.columns
+WHERE table_schema = 'public' AND (
+ (table_name = 'ProductImage' AND column_name = 'color') OR
+ (table_name = 'User' AND column_name IN ('emailVerifiedAt', 'tokenVersion')) OR
+ table_name = 'OtpCode')
+ORDER BY table_name, ordinal_position;
 
-Kết quả dự kiến: 32 dòng.
-
-Kiểm tra các khóa ngoại, ràng buộc giá trị số và chỉ mục duy nhất có điều kiện đã được tạo:
-
-```sql
-SELECT conrelid::regclass AS "Table", conname AS "Constraint",
-       pg_get_constraintdef(oid) AS "Definition"
+SELECT conname, pg_get_constraintdef(oid) AS definition
 FROM pg_constraint
-WHERE connamespace = 'public'::regnamespace AND contype IN ('c', 'f')
-UNION ALL
-SELECT quote_ident(tablename)::regclass, indexname, indexdef
-FROM pg_indexes
+WHERE conrelid = 'public."OtpCode"'::regclass AND contype = 'c';
+
+SELECT indexname, indexdef FROM pg_indexes
 WHERE schemaname = 'public'
-AND indexname IN ('Carts_active_user_key', 'ProductImages_primary_key', 'SavedOutfitItems_one_slot_key');
+  AND indexname = 'ProductImage_productId_color_idx';
 ```
 
-Kết quả dự kiến trên Database mới: 30 dòng (18 khóa ngoại, 9 ràng buộc CHECK và 3 chỉ mục duy nhất có điều kiện).
-
-Kiểm tra bộ phối đồ mẫu (2 dòng, tổng giá cơ bản 558.000 đồng, ngân sách 650.000 đồng):
+Thử CHECK OTP trên DB demo (không lưu OTP thật, mọi ghi thay đổi đều rollback):
 
 ```sql
-SELECT o."name" AS "Outfit", i."slot", p."name" AS "Product", p."price",
-       o."budget", SUM(p."price") OVER (PARTITION BY o."id") AS "BaseTotal"
-FROM "SavedOutfits" o
-JOIN "SavedOutfitItems" i ON i."savedOutfitId" = o."id"
-JOIN "Products" p ON p."id" = i."productId"
-ORDER BY o."id", i."slot";
+BEGIN;
+DO $$
+DECLARE uid integer;
+BEGIN
+  SELECT id INTO STRICT uid FROM "User" WHERE email = 'admin@example.com';
+  BEGIN
+    INSERT INTO "OtpCode" ("userId", purpose, "codeHash", "expiresAt", attempts)
+    VALUES (uid, 'VERIFY_EMAIL', 'test-only-hash', NOW() + interval '5 minutes', -1);
+    RAISE EXCEPTION 'FAIL: negative OTP attempts accepted';
+  EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE 'PASS: negative OTP attempts rejected';
+  END;
+END $$;
+ROLLBACK;
 ```
 
-Mở file `backend/prisma/test-mix-match.sql` trong Query Tool và chạy toàn bộ nội dung để kiểm thử các ràng buộc mới trên Database demo đã seed. File chỉ thử dữ liệu trong transaction rồi ROLLBACK; sequence có thể tăng khi thử INSERT. Xem Messages nếu dùng pgAdmin.
+Kiểm tra bộ phối đồ và tổng giá cơ bản (không khẳng định đây là giá biến thể hiệu lực trong service):
 
-## 7. Kết quả kiểm thử trên máy cá nhân (bản 10 bảng trước đây)
+```sql
+SELECT o.name AS outfit, s.name AS style, o.occasion, o.budget,
+       p.name AS product, i.slot, p."basePrice"
+FROM "SavedOutfit" o
+JOIN "SavedOutfitItem" i ON i."savedOutfitId" = o.id
+JOIN "Product" p ON p.id = i."productId"
+LEFT JOIN "Style" s ON s.id = o."styleId"
+ORDER BY o.id, i.id;
+```
 
-- Kiểm tra tính hợp lệ của schema Prisma: đạt.
-- Kết nối Database và áp dụng Migration đầu tiên: đạt.
-- Chạy Seed Data và kiểm tra số lượng bản ghi: đạt đối với cả 10 bảng.
-- Truy vấn JOIN giữa sản phẩm, danh mục và biến thể: trả về 32 dòng.
-- Giá sản phẩm âm, tồn kho âm và số lượng trong giỏ hàng bằng 0: đều bị PostgreSQL từ chối (3/3 bài kiểm thử đạt).
-- Khóa ngoại, ràng buộc CHECK và chỉ mục duy nhất có điều kiện: đã xác nhận tồn tại bằng truy vấn danh mục hệ thống của PostgreSQL.
+## 6. Kết nối Backend và kiểm thử API (phối hợp người phụ trách Backend)
 
-Đây là các kiểm thử ở cấp Database, chưa phải kiểm thử toàn bộ ứng dụng từ Frontend đến Backend và Database (end-to-end). Các trường hợp vi phạm ràng buộc riêng lẻ còn lại và các luồng xác thực, CRUD của Backend chưa được kiểm thử ở đây.
+Trong cùng Terminal có DATABASE_URL, cấu hình local. Hai secret phải khác nhau và ít nhất 32 ký tự theo env.js; lệnh dưới tạo giá trị riêng cho phiên thử nghiệm, không in ra màn hình:
 
-Các kết quả trên thuộc bản 10 bảng. Bản 15 bảng cần chạy lại validate, migrate deploy, seed (nếu là DB demo) và kiểm thử mới; chưa xác nhận tích hợp ứng dụng.
+```powershell
+$env:NODE_ENV = 'development'
+$env:JWT_SECRET = (node -e "console.log(require('crypto').randomBytes(48).toString('hex'))")
+$env:OTP_SECRET = (node -e "console.log(require('crypto').randomBytes(48).toString('hex'))")
+$env:CLIENT_ORIGIN = 'http://localhost:5173'
+$env:PORT = '5000'
+$env:MAIL_TRANSPORT = 'capture'
+npm.cmd run dev
+```
 
-## 8. Bàn giao cho Backend
+Chế độ capture chỉ dùng local, không gửi email thật; có thể lưu mã kiểm thử vào file tạm, không commit hoặc chia sẻ file đó. Nếu cần gửi email thật, người phụ trách Backend cấu hình SMTP trong môi trường riêng. Mở `http://localhost:5000/api/health`; dự kiến database: up. Cần kiểm thử riêng đăng ký, xác minh OTP, reset mật khẩu, ảnh theo màu, đặt/hủy hàng, Mix & Match và tích hợp giao diện. Các file `backend/scripts/test-*.js` không nằm trong ZIP review, nên chỉ chạy các script API nếu chúng thực sự có trong bản clone đầy đủ. Không coi health check là kiểm thử toàn bộ chức năng.
 
-Schema Database đã sẵn sàng để review tích hợp. Người phụ trách Backend chịu trách nhiệm quản lý các thư viện của ứng dụng, tạo và tích hợp Prisma Client, xác thực, REST API, phân quyền và kiểm tra các quy tắc nghiệp vụ.
+## 7. Trạng thái kiểm thử
 
-Schema hiện tại sử dụng generator `prisma-client` của Prisma 7, định dạng module ESM, mã đầu ra TypeScript và đường dẫn đầu ra tương đối `../generated/prisma`. Người phụ trách Backend cần xác nhận cách chạy và import phù hợp với Backend viết bằng JavaScript, cài đặt Prisma Client và PostgreSQL adapter tương thích, đồng thời thống nhất trước nếu cần thay đổi generator. Việc tạo Prisma Client và kết nối từ ứng dụng Backend chưa được kiểm thử. Các bước chạy Prisma CLI ở trên không yêu cầu cài đặt các thư viện ứng dụng này.
+| Hạng mục | Trạng thái |
+|---|---|
+| Schema/migration/seed so với Backend 11/12 | Đã đối chiếu tĩnh từ ZIP |
+| PostgreSQL bản 07/12 trên PC | Đã chạy thành công; không áp dụng kết quả này cho bản 11/12 |
+| Validate / generate Prisma Client 6.19.3 | Thành công trên laptop ngày 11/12/2026 |
+| Deploy trên PostgreSQL 17, DB fashion_store_review | Thành công cả 4 migration |
+| Seed | Thành công: 3 user, 13 category, 6 style, 48 product, 396 variant, 4 order |
+| npm.cmd run db:verify | All checks passed. |
+| pgAdmin | 15 bảng nghiệp vụ; xác nhận 11 cột OtpCode, ProductImage.color, User.emailVerifiedAt, User.tokenVersion |
+| CHECK/index và thử CHECK OTP riêng | Chưa chạy riêng các truy vấn bổ sung ở mục 5 |
+| Gửi OTP thực tế, hiển thị ảnh theo màu, API, Frontend | Chờ kiểm thử tích hợp |
+| npm ci | Cài thành công; báo 8 lỗ hổng thư viện (2 moderate, 6 high), cần Backend đánh giá |
 
-Mix & Match: chỉ người sở hữu được đọc/sửa bộ phối đồ; chọn biến thể còn hàng khi thêm vào giỏ; kiểm tra ngân sách, slot phù hợp và FULL_BODY không đi cùng TOP/BOTTOM ở tầng dịch vụ. Ghi lịch sử trạng thái đơn và cập nhật Orders.status trong cùng transaction. Chưa triển khai API hay giao diện.
+Kết quả trên được ghi nhận từ Terminal và pgAdmin của bản clone Backend dùng để kiểm thử; không áp dụng cho Database cũ. Không chạy audit fix hoặc sửa lockfile trong phạm vi Database.
 
-Sử dụng transaction khi đặt hàng và thay đổi tồn kho. Kiểm tra quyền sở hữu dữ liệu của khách hàng và quyền theo vai trò tại tầng ứng dụng; khóa ngoại không thay thế việc phân quyền. Không trả về mật khẩu đã băm trong phản hồi API. Khi lịch sử đơn hàng không cho phép xóa hẳn sản phẩm, hãy chuyển sản phẩm sang trạng thái ngừng hoạt động.
-
-Phạm vi bàn giao chỉ gồm các file Database và tài liệu Database. Không thay đổi code ứng dụng Backend hoặc Frontend của các thành viên khác.
+Xem [thiết kế](database-design.md) và [ERD](erd.png). Nếu muốn di chuyển dữ liệu từ DB 07/12, không dùng seed hoặc reset để chuyển đổi; cần kế hoạch chuyển dữ liệu được nhóm thống nhất.
