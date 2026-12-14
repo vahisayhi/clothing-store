@@ -64,6 +64,10 @@ enum OtpPurpose {
   RESET_PASSWORD
 }
 
+enum NotificationType {
+  ORDER_CREATED
+}
+
 // ───────────────────────── Users ─────────────────────────
 
 model User {
@@ -85,6 +89,7 @@ model User {
   savedOutfits  SavedOutfit[]
   statusChanges OrderStatusHistory[]
     otpCodes      OtpCode[]
+  reviews       Review[]
 
   @@index([role])
 }
@@ -127,6 +132,7 @@ model Product {
   styles           ProductStyle[]
   orderItems       OrderItem[]
   savedOutfitItems SavedOutfitItem[]
+  reviews          Review[]
 
   @@index([categoryId, isActive])
   @@index([isActive, basePrice])
@@ -245,6 +251,7 @@ model Order {
   user          User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
   items         OrderItem[]
   statusHistory OrderStatusHistory[]
+  notification  Notification?
 
   @@index([userId, createdAt])
   @@index([status])
@@ -338,4 +345,38 @@ model OtpCode {
 
   @@index([userId, purpose, createdAt])
   @@index([expiresAt])
+}
+
+model Review {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  productId Int
+  rating    Int
+  comment   String
+  isVisible Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([productId, isVisible, createdAt])
+  @@index([isVisible, createdAt])
+}
+
+model Notification {
+  id        Int              @id @default(autoincrement())
+  type      NotificationType
+  orderId   Int              @unique
+  title     String
+  data      Json
+  isRead    Boolean          @default(false)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([isRead, createdAt])
+  @@index([createdAt])
 }

@@ -1,6 +1,6 @@
 # Hướng dẫn cài đặt và kiểm thử Database
 
-Bản đồng bộ Backend ngày 11/12/2026. Yêu cầu: Git, Node.js >=20 (khuyến nghị Node 24 theo môi trường nhóm), npm, PostgreSQL 17 và pgAdmin 4 (tùy chọn). Phiên bản Prisma và Client được khóa ở 6.19.3 trong `backend/package-lock.json`.
+Bản cập nhật theo schema ngày 14/12/2026: 17 bảng (chờ kiểm thử). Bản nền đồng bộ Backend ngày 11/12/2026. Yêu cầu: Git, Node.js >=20 (khuyến nghị Node 24 theo môi trường nhóm), npm, PostgreSQL 17 và pgAdmin 4 (tùy chọn). Phiên bản Prisma và Client được khóa ở 6.19.3 trong `backend/package-lock.json`.
 
 ## 1. Chuẩn bị mã nguồn
 
@@ -13,6 +13,18 @@ npm.cmd ci
 ```
 
 Nếu đã có bản clone hoặc nhóm đã tích hợp, mở thư mục `backend` của bản đó thay vì clone lại. Kiểm tra `git status` và commit/branch đang dùng. Không sửa `src/`, `package.json`, `package-lock.json` của người phụ trách Backend.
+
+Nếu Backend chưa có Review/Notification, chỉ để kiểm thử Database, tạo **bản clone Backend riêng** `D:/clothing-store-db17-test` rồi chép thư mục Prisma của nhánh Database đã cập nhật vào bản đó (không commit/push bản clone). Không thay thế Prisma ở clone Backend đang dùng. Nếu Backend đã có migration Review/Notification riêng, dừng và thống nhất một lịch sử migration với Hiệp, không chép đè.
+
+```powershell
+git clone --single-branch -b feature/backend https://github.com/vahisayhi/clothing-store.git D:/clothing-store-db17-test
+# Chỉ chạy tiếp nếu clone thành công và Backend vẫn dùng đúng 4 migration nền.
+Copy-Item D:/clothing-store/backend/prisma/* D:/clothing-store-db17-test/backend/prisma -Recurse -Force
+cd D:/clothing-store-db17-test/backend
+npm.cmd ci
+```
+
+Kiểm tra có đủ 5 migration, schema mới và `verify.js` mới trước khi chạy. Đây là môi trường kiểm thử Database, không phải Backend tích hợp chính thức.
 
 ## 2. Tạo Database thử nghiệm mới
 
@@ -41,7 +53,7 @@ npx.cmd prisma migrate deploy
 npx.cmd prisma migrate status
 ```
 
-4 migration chính thức theo thứ tự:
+5 migration dự kiến theo thứ tự (4 migration đã có + 1 migration mới đề xuất):
 
 | Migration | Mục đích |
 |---|---|
@@ -49,8 +61,11 @@ npx.cmd prisma migrate status
 | `20261204062820_add_missing_check_constraints` | 12 CHECK constraints |
 | `20261210023106_add_product_image_color` | ProductImage.color và index |
 | `20261211061958_add_email_otp` | OtpCode, OtpPurpose, emailVerifiedAt, tokenVersion, CHECK attempts; backfill emailVerifiedAt |
+| `20261214000000_add_review_notification` | Review, Notification, NotificationType, index và FK |
 
-Không chỉnh SQL migration đã chạy và không ghép với hai migration cũ. Dự kiến 15 bảng nghiệp vụ, cộng bảng `_prisma_migrations`. Không chạy `migrate reset`/`db push` để xử lý xung đột.
+Không chỉnh SQL migration đã chạy và không ghép với hai migration cũ. Dự kiến 17 bảng nghiệp vụ, cộng bảng `_prisma_migrations`. Không chạy `migrate reset`/`db push` để xử lý xung đột.
+
+Nếu nâng cấp `fashion_store_review` đã seed bản 15 bảng: xác nhận đúng DB demo và đúng 4 migration nền đã áp dụng bằng `prisma migrate status`, sau đó `prisma migrate deploy`, `prisma generate`, `prisma migrate status`. Không chạy lại seed; dữ liệu cũ được giữ nguyên. Chỉ áp dụng sau khi thống nhất migration thứ 5 với Hiệp.
 
 ## 4. Nạp dữ liệu mẫu và kiểm thử
 
@@ -61,7 +76,7 @@ npm.cmd run db:seed
 npm.cmd run db:verify
 ```
 
-Số lượng dự kiến theo seed-data/catalog.js và seed.js: 3 user, 13 category, 6 style, 48 product, 396 variant (tổng theo màu × size), 96 ảnh placeholder, 4 order, ít nhất 4 status history, 1 saved outfit Campus Casual (3 sản phẩm). OtpCode dự kiến trống sau seed; tài khoản demo đã xác minh email. Ngày 11/12/2026, output seed xác nhận 3 user, 13 category, 6 style, 48 product, 396 variant và 4 order. Các số liệu chi tiết còn lại ở trên là dự kiến từ code, không phải kết quả đếm trực tiếp trong pgAdmin. Tài khoản và mật khẩu demo xem output seed; không dùng ngoài local. verify.js kiểm tra số lượng, tồn kho, catalog, tổng tiền, lịch sử đơn và ràng buộc; các thử nghiệm ghi dữ liệu sai được rollback. Nếu có FAIL thì không coi bản mới đã kiểm thử đạt.
+Số lượng dự kiến theo seed-data/catalog.js và seed.js: 3 user, 13 category, 6 style, 48 product, 396 variant (tổng theo màu × size), 96 ảnh placeholder, 4 order, ít nhất 4 status history, 1 saved outfit Campus Casual (3 sản phẩm). OtpCode, Review và Notification dự kiến trống sau seed; tài khoản demo đã xác minh email. Ngày 11/12/2026, output seed xác nhận 3 user, 13 category, 6 style, 48 product, 396 variant và 4 order. Các số liệu chi tiết còn lại ở trên là dự kiến từ code, không phải kết quả đếm trực tiếp trong pgAdmin. Tài khoản và mật khẩu demo xem output seed; không dùng ngoài local. verify.js kiểm tra số lượng, tồn kho, catalog, tổng tiền, lịch sử đơn và ràng buộc; các thử nghiệm ghi dữ liệu sai được rollback. Verify bổ sung bài kiểm tra Review và Notification (tạo, cập nhật, unique, FK, JSON); không ghi dữ liệu kiểm thử lâu dài, nhưng sequence ID có thể tăng. Nếu có FAIL thì không coi bản mới đã kiểm thử đạt.
 
 ## 5. Kiểm tra pgAdmin (Query Tool tại fashion_store_review)
 
@@ -72,7 +87,7 @@ WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 ORDER BY table_name;
 ```
 
-Dự kiến 15 dòng. Kiểm tra các cột mới và CHECK OTP:
+Dự kiến 17 dòng. Kiểm tra các cột mới và CHECK OTP:
 
 ```sql
 SELECT table_name, column_name, data_type, is_nullable
@@ -80,7 +95,7 @@ FROM information_schema.columns
 WHERE table_schema = 'public' AND (
  (table_name = 'ProductImage' AND column_name = 'color') OR
  (table_name = 'User' AND column_name IN ('emailVerifiedAt', 'tokenVersion')) OR
- table_name = 'OtpCode')
+ table_name IN ('OtpCode', 'Review', 'Notification'))
 ORDER BY table_name, ordinal_position;
 
 SELECT conname, pg_get_constraintdef(oid) AS definition
@@ -123,6 +138,19 @@ LEFT JOIN "Style" s ON s.id = o."styleId"
 ORDER BY o.id, i.id;
 ```
 
+Kiểm tra index và khóa ngoại của hai bảng mới:
+
+```sql
+SELECT tablename, indexname, indexdef FROM pg_indexes
+WHERE schemaname = 'public' AND tablename IN ('Review', 'Notification')
+ORDER BY tablename, indexname;
+
+SELECT conrelid::regclass AS table_name, conname, pg_get_constraintdef(oid) AS definition
+FROM pg_constraint
+WHERE conrelid IN ('public."Review"'::regclass, 'public."Notification"'::regclass)
+ORDER BY conrelid, conname;
+```
+
 ## 6. Kết nối Backend và kiểm thử API (phối hợp người phụ trách Backend)
 
 Trong cùng Terminal có DATABASE_URL, cấu hình local. Hai secret phải khác nhau và ít nhất 32 ký tự theo env.js; lệnh dưới tạo giá trị riêng cho phiên thử nghiệm, không in ra màn hình:
@@ -140,6 +168,8 @@ npm.cmd run dev
 Chế độ capture chỉ dùng local, không gửi email thật; có thể lưu mã kiểm thử vào file tạm, không commit hoặc chia sẻ file đó. Nếu cần gửi email thật, người phụ trách Backend cấu hình SMTP trong môi trường riêng. Mở `http://localhost:5000/api/health`; dự kiến database: up. Cần kiểm thử riêng đăng ký, xác minh OTP, reset mật khẩu, ảnh theo màu, đặt/hủy hàng, Mix & Match và tích hợp giao diện. Các file `backend/scripts/test-*.js` không nằm trong ZIP review, nên chỉ chạy các script API nếu chúng thực sự có trong bản clone đầy đủ. Không coi health check là kiểm thử toàn bộ chức năng.
 
 ## 7. Trạng thái kiểm thử
+
+Bảng dưới ghi kết quả lịch sử bản 15 bảng ngày 11/12, không phải bản 17 bảng. Bản mới chưa chạy validate/deploy/verify; API Review và Notification chưa được kiểm thử, cần Backend mới.
 
 | Hạng mục | Trạng thái |
 |---|---|

@@ -81,6 +81,8 @@ const EXPECTED_INDEXES = [
   'ProductVariant_productId_size_colorName_key',
   'CartItem_cartId_variantId_key',
   'Cart_userId_key',
+  'Review_userId_productId_key',
+  'Notification_orderId_key',
 ];
 
 async function main() {
@@ -100,6 +102,8 @@ async function main() {
     orderItems: await prisma.orderItem.count(),
     statusHistory: await prisma.orderStatusHistory.count(),
     savedOutfits: await prisma.savedOutfit.count(),
+    reviews: await prisma.review.count(),
+    notifications: await prisma.notification.count(),
   };
   console.table(counts);
   check(counts.users === 3, '3 demo users exist');
@@ -253,6 +257,42 @@ async function main() {
     });
     check(result.count === 0, 'conditional stock decrement refuses to oversell (0 rows updated)');
   });
+
+  // ───────────── 8. Reviews and order notifications ─────────────
+  section('8. Reviews and order notifications (rolled back afterwards)');
+  const reviewData = { userId: order.userId, productId: product.id, rating: 5, comment: 'Verification only' };
+  const notificationData = { orderId: order.id, type: 'ORDER_CREATED', title: 'Verification only', data: { test: true } };
+
+  // Remove matching rows only inside the transaction, so existing demo data is preserved.
+  await inRolledBackTransaction(async (tx) => {
+    await tx.review.deleteMany({ where: { userId: reviewData.userId, productId: reviewData.productId } });
+    const review = await tx.review.create({ data: reviewData });
+    check(review.isVisible && review.rating === 5, 'review is visible by default and stores rating');
+    const hidden = await tx.review.update({ where: { id: review.id }, data: { isVisible: false } });
+    check(!hidden.isVisible, 'review can be hidden');
+    await tx.notification.deleteMany({ where: { orderId: order.id } });
+    const notice = await tx.notification.create({ data: notificationData });
+    check(!notice.isRead && notice.readAt === null && notice.data.test === true, 'new notification is unread and stores JSON');
+    const read = await tx.notification.update({ where: { id: notice.id }, data: { isRead: true, readAt: new Date() } });
+    check(read.isRead && read.readAt !== null, 'notification can be marked read');
+  });
+
+  await expectRejected('duplicate review for the same user and product', async (tx) => {
+    await tx.review.deleteMany({ where: { userId: reviewData.userId, productId: reviewData.productId } });
+    await tx.review.create({ data: reviewData });
+    await tx.review.create({ data: reviewData });
+  }, isUniqueViolation);
+  await expectRejected('second notification for the same order', async (tx) => {
+    await tx.notification.deleteMany({ where: { orderId: order.id } });
+    await tx.notification.create({ data: notificationData });
+    await tx.notification.create({ data: notificationData });
+  }, isUniqueViolation);
+  await expectRejected('review references a nonexistent user', (tx) =>
+    tx.review.create({ data: { ...reviewData, userId: -1 } }), isForeignKeyBlock);
+  await expectRejected('review references a nonexistent product', (tx) =>
+    tx.review.create({ data: { ...reviewData, productId: -1 } }), isForeignKeyBlock);
+  await expectRejected('notification references a nonexistent order', (tx) =>
+    tx.notification.create({ data: { ...notificationData, orderId: -1 } }), isForeignKeyBlock);
 
   console.log(failures === 0 ? '\nAll checks passed.' : `\n${failures} check(s) FAILED. Copy this output and send it to me.`);
 }

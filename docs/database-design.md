@@ -1,14 +1,14 @@
 # Thiết kế cơ sở dữ liệu – Clothing Store
 
-**Bản đồng bộ Backend ngày 11/12/2026** | PostgreSQL 17 (môi trường nhóm) | Prisma 6.19.3 (package-lock.json) | 15 bảng nghiệp vụ.
+**Bản cập nhật theo schema ngày 14/12/2026 (chờ kiểm thử)** | PostgreSQL 17 (môi trường nhóm) | Prisma 6.19.3 (package-lock.json của bản 11/12) | 17 bảng nghiệp vụ.
 
-Bản này sử dụng schema, migration và seed của `feature/backend` trong gói `backend-latest.zip` ngày 11/12. Không ghép lịch sử migration của bản Database 07/12 vào lịch sử này. Bản cũ vẫn nằm trong lịch sử Git (commit `6594fea`) và cơ sở dữ liệu cũ `clothing_store` không bị tác động. Chưa triển khai Wishlist.
+Bản này kế thừa schema, migration và seed của `feature/backend` ngày 11/12 và bổ sung Review, Notification theo schema Hiệp gửi ngày 14/12; chưa có mã dịch vụ mới để đối chiếu. Không ghép lịch sử migration của bản Database 07/12 vào lịch sử này. Bản cũ vẫn nằm trong lịch sử Git (commit `6594fea`) và cơ sở dữ liệu cũ `clothing_store` không bị tác động. Chưa triển khai Wishlist.
 
 ## 1. Sơ đồ ERD
 
-![ERD 15 bảng](erd.png)
+![ERD 17 bảng](erd.png)
 
-Tên bảng PostgreSQL trùng tên model Prisma (số ít, phân biệt chữ hoa/thường khi viết SQL). `_prisma_migrations` là bảng kỹ thuật, không tính trong 15 bảng nghiệp vụ.
+Tên bảng PostgreSQL trùng tên model Prisma (số ít, phân biệt chữ hoa/thường khi viết SQL). `_prisma_migrations` là bảng kỹ thuật, không tính trong 17 bảng nghiệp vụ.
 
 ## 2. Danh sách bảng
 
@@ -29,6 +29,8 @@ Tên bảng PostgreSQL trùng tên model Prisma (số ít, phân biệt chữ ho
 | `SavedOutfit` | Bộ phối đồ đã lưu | userId, tên, ngân sách, styleId/occasion tùy chọn. |
 | `SavedOutfitItem` | Sản phẩm trong bộ phối đồ | savedOutfitId, productId, slot; không trùng sản phẩm trong một bộ. |
 | `OtpCode` | Xác thực email / quên mật khẩu | Mã OTP và reset token dạng hash; mục đích, thời hạn, số lần thử, thời điểm sử dụng/xác minh. |
+| `Review` | Đánh giá sản phẩm | userId, productId, rating, comment, isVisible, createdAt, updatedAt; unique theo cặp userId + productId. |
+| `Notification` | Thông báo đơn hàng mới | type, orderId unique, title, data JSON, isRead, readAt, createdAt. |
 
 ## 3. Quan hệ và quy tắc xóa
 
@@ -53,15 +55,18 @@ Tên bảng PostgreSQL trùng tên model Prisma (số ít, phân biệt chữ ho
 | `SavedOutfitItem` | `savedOutfitId` | `SavedOutfit` | 1 | Cascade |
 | `SavedOutfitItem` | `productId` | `Product` | 1 | Cascade |
 | `OtpCode` | `userId` | `User` | 1 | Cascade |
+| `Review` | `userId` | `User` | 1 | Cascade |
+| `Review` | `productId` | `Product` | 1 | Cascade |
+| `Notification` | `orderId` | `Order` | 1 | Cascade |
 
-Mỗi `User` có tối đa một `Cart` vì `Cart.userId` unique. `ProductStyle` biểu diễn quan hệ N–N. `OrderItem` giữ snapshot để đơn hàng cũ không đổi khi sửa sản phẩm; khóa ngoại nullable dùng `SetNull`. `User` được vô hiệu hóa qua `isActive` theo service, không xóa trực tiếp. Các quan hệ Cascade chỉ mô tả hành vi FK, không phải quyền xóa nghiệp vụ.
+Mỗi `Order` có tối đa một `Notification` do `Notification.orderId` unique. Mỗi cặp User–Product có tối đa một Review. Mỗi `User` có tối đa một `Cart` vì `Cart.userId` unique. `ProductStyle` biểu diễn quan hệ N–N. `OrderItem` giữ snapshot để đơn hàng cũ không đổi khi sửa sản phẩm; khóa ngoại nullable dùng `SetNull`. `User` được vô hiệu hóa qua `isActive` theo service, không xóa trực tiếp. Các quan hệ Cascade chỉ mô tả hành vi FK, không phải quyền xóa nghiệp vụ.
 
 ## 4. Kiểu dữ liệu và ràng buộc
 
 - Tiền: `Decimal(12,2)`, đơn vị VND. Giá hiệu lực của biến thể = `priceOverride` nếu có, ngược lại `basePrice`. Backend có chuyển giá sang số khi tính/serialize, không khẳng định mọi phép tính đều dùng Decimal.
-- Unique: email, tên/slug danh mục và phong cách, slug sản phẩm, SKU, orderNumber, resetTokenHash (nullable); cặp (productId, size, colorName), (cartId, variantId), (savedOutfitId, productId), và khóa chính ghép của ProductStyle.
-- 13 CHECK constraints trong hai migration bổ sung: giá gốc > 0; giá biến thể null hoặc > 0; tồn kho >= 0; colorHex null hoặc đúng mẫu #RRGGBB; sortOrder >= 0; quantity > 0 ở CartItem và OrderItem; unitPrice >= 0; subtotal và shippingFee >= 0; totalAmount = subtotal + shippingFee; budget > 0; email chữ thường; attempts OTP >= 0.
-- Index phục vụ tìm kiếm theo danh mục, giá, trạng thái, size/màu, GIN cho occasions, lịch sử theo thời gian, ảnh theo (productId, color), OTP theo (userId, purpose, createdAt) và expiresAt.
+- Unique: email, tên/slug danh mục và phong cách, slug sản phẩm, SKU, orderNumber, resetTokenHash (nullable); cặp (productId, size, colorName), (cartId, variantId), (savedOutfitId, productId), cặp (userId, productId) của Review, orderId của Notification và khóa chính ghép của ProductStyle.
+- 13 CHECK constraints kế thừa từ hai migration bổ sung của bản 11/12: giá gốc > 0; giá biến thể null hoặc > 0; tồn kho >= 0; colorHex null hoặc đúng mẫu #RRGGBB; sortOrder >= 0; quantity > 0 ở CartItem và OrderItem; unitPrice >= 0; subtotal và shippingFee >= 0; totalAmount = subtotal + shippingFee; budget > 0; email chữ thường; attempts OTP >= 0.
+- Index phục vụ tìm kiếm theo danh mục, giá, trạng thái, size/màu, GIN cho occasions, lịch sử theo thời gian, ảnh theo (productId, color), OTP theo (userId, purpose, createdAt) và expiresAt; Review theo (productId, isVisible, createdAt) và (isVisible, createdAt); Notification theo (isRead, createdAt) và createdAt.
 - Ảnh chính duy nhất và màu ảnh thuộc biến thể cùng sản phẩm do `adminImage.service.js` kiểm soát bằng transaction/khóa sản phẩm. Schema mới không có partial unique index ảnh chính như bản cũ; không tự thêm constraint để tránh lệch migration của nhóm.
 
 ## 5. Enum
@@ -74,6 +79,7 @@ Mỗi `User` có tối đa một `Cart` vì `Cart.userId` unique. `ProductStyle`
 - `OrderStatus`: `PENDING`, `CONFIRMED`, `SHIPPING`, `DELIVERED`, `CANCELLED`.
 - `PaymentMethod`: `COD`.
 - `OtpPurpose`: `VERIFY_EMAIL`, `RESET_PASSWORD`.
+- `NotificationType`: `ORDER_CREATED`.
 
 ## 6. Luồng nghiệp vụ và đối chiếu Backend
 
@@ -84,6 +90,8 @@ Mỗi `User` có tối đa một `Cart` vì `Cart.userId` unique. `ProductStyle`
 | Giỏ hàng | Cart, CartItem | cart.service.js dùng unique userId và khóa dòng khi cập nhật |
 | Đặt/hủy hàng, quản lý tồn kho | Order, OrderItem, OrderStatusHistory, ProductVariant | order.service.js, adminOrder.service.js; transaction, kiểm tra tồn kho, hoàn kho khi hủy theo trạng thái |
 | Gợi ý và lưu phối đồ | Category.outfitSlot, Product metadata, ProductStyle, SavedOutfit, SavedOutfitItem | outfitFinder.service.js, savedOutfit.service.js, outfitRules.js |
+| Đánh giá sản phẩm | User, Product, Review | Schema 14/12; chưa đối chiếu service mới |
+| Thông báo đơn hàng mới | Order, Notification | Schema 14/12; chưa đối chiếu service mới |
 
 ### Mix & Match
 
@@ -99,6 +107,13 @@ Mỗi `User` có tối đa một `Cart` vì `Cart.userId` unique. `ProductStyle`
 - `User.emailVerifiedAt` dùng xác minh email; `tokenVersion` thay đổi khi đặt lại mật khẩu để vô hiệu hóa token cũ. Không ghi mã OTP thật hoặc secret vào Git.
 - `ProductImage.color` tùy chọn; null là ảnh chung. Index hỗ trợ tìm ảnh theo màu. Seed hiện tạo 2 ảnh placeholder/sản phẩm và không gán màu, vì vậy cần kiểm thử riêng với ảnh theo màu khi tích hợp.
 
+### Review và Notification (14/12)
+
+- Review liên kết User và Product theo quan hệ 1–N, không trùng cặp user–product; `isVisible` mặc định true. Schema không có CHECK rating 1–5, điều kiện đã mua hàng hay độ dài comment. Cần xác nhận với Backend trước khi bổ sung quy tắc.
+- Notification liên kết Order theo quan hệ 1–0..1, `type` chỉ có ORDER_CREATED, `data` lưu JSONB, `isRead` mặc định false và `readAt` có thể NULL. Chưa có recipientId hay quy tắc đồng bộ isRead/readAt ở DB; không khẳng định thông báo theo từng admin.
+- Migration thứ 5 chỉ tạo đối tượng mới, không xóa hoặc backfill 15 bảng cũ. Không tự tạo thêm thông báo cho đơn cũ. Seed giữ nguyên catalog và số liệu cũ, bổ sung 2 bảng vào danh sách TRUNCATE, không tự đặt cấu trúc payload nghiệp vụ.
+- Verify bổ sung kiểm tra tạo/ẩn Review, đọc Notification, JSON, unique và FK bằng transaction rollback; dữ liệu test không lưu lại (sequence ID vẫn có thể tăng). Chỉ chạy trên DB demo.
+
 ## 7. Các thay đổi so với Database 07/12
 
 | Trước | Sau |
@@ -110,9 +125,11 @@ Mỗi `User` có tối đa một `Cart` vì `Cart.userId` unique. `ProductStyle`
 | Cart có isActive, có thể nhiều bản ghi | Cart.userId unique, tối đa một giỏ/user |
 | COMPLETED, phone, tổng tiền đơn | DELIVERED, receiverPhone, orderNumber, subtotal, shippingFee, COD; snapshot mở rộng |
 | Không OTP | OtpCode + emailVerifiedAt + tokenVersion |
-| 2 migration và seed SQL | 4 migration chính thức của Backend và seed.js/verify.js |
+| 2 migration và seed SQL | 4 migration kế thừa từ Backend + 1 migration đề xuất Review/Notification; seed.js/verify.js |
 
 ## 8. Kiểm tra và các điểm cần nhóm xác nhận
+
+- Bản 17 bảng chưa được chạy trên PostgreSQL. Cần thống nhất tên/nội dung migration thứ 5 với Hiệp trước khi tích hợp, tránh hai migration cùng tạo bảng. Prisma schema giữ nguyên header v1.1 theo bản Hiệp gửi.
 
 - Đã đối chiếu tĩnh schema, khóa ngoại, migration, package-lock, seed và các service trong hai ZIP ngày 11/12. Bản 07/12 đã chạy PostgreSQL trên PC; kết quả đó **không phải** kết quả kiểm thử bản 11/12.
 - Ngày 11/12/2026 đã kiểm thử bản Backend mới trên laptop với PostgreSQL 17 và DB riêng `fashion_store_review`: validate, generate Prisma Client 6.19.3, deploy cả 4 migration, seed và verify đều thành công. `verify.js` báo `All checks passed.`; pgAdmin xác nhận 15 bảng nghiệp vụ. Seed báo 3 user, 13 category, 6 style, 48 product, 396 variant, 4 order. Kiểm thử API và giao diện vẫn chưa thực hiện.

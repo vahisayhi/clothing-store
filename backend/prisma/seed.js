@@ -31,6 +31,7 @@ const OCC_LABEL = {
 
 // Order matters only for readability. TRUNCATE ... CASCADE handles the foreign keys.
 const ALL_TABLES = [
+  'Notification', 'Review', 'OtpCode',
   'OrderStatusHistory', 'OrderItem', 'Order', 'SavedOutfitItem', 'SavedOutfit',
   'CartItem', 'Cart', 'ProductStyle', 'ProductImage', 'ProductVariant',
   'Product', 'Style', 'Category', 'User',
