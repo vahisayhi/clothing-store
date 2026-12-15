@@ -1,0 +1,51 @@
+/* Design tokens: change a value here and the whole site follows. */
+:root {
+  /* Colour: warm white, beige, espresso, black */
+  --color-ivory: #faf7f2;
+  --color-cream: #f3ede3;
+  --color-beige: #e4d9c7;
+  --color-sand: #b9a688;
+  --color-espresso: #3b2a20;
+  --color-espresso-soft: #6b5648;
+  --color-ink: #141210;
+  --color-white: #ffffff;
+  --color-line: #ddd2c1;
+  --color-error: #9b2c2c;
+  --color-error-bg: #f8ece9;
+  --color-success: #3f6b4a;
+
+  /* Typography */
+  --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-body: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
+  --text-2xl: clamp(1.6rem, 1.3rem + 1.2vw, 2.25rem);
+  --text-3xl: clamp(2rem, 1.5rem + 2.2vw, 3.25rem);
+  --text-display: clamp(3rem, 1.5rem + 7vw, 7.5rem);
+
+  /* Spacing scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --space-9: 6rem;
+
+  /* Borders and shape: thin lines, almost square corners */
+  --radius: 2px;
+  --border: 1px solid var(--color-line);
+  --border-strong: 1px solid var(--color-ink);
+
+  /* Layout and motion */
+  --container: 1280px;
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --header-height: 72px;
+  --ease: cubic-bezier(0.2, 0.6, 0.2, 1);
+  --duration: 0.2s;
+}
