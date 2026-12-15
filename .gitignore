@@ -158,3 +158,6 @@ vite.config.ts.timestamp-*
 backend/.env
 backend/node_modules/
 backend/tmp/
+# Local database backups
+/backend/backups/
+/backend/backups/*.dump
