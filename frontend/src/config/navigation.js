@@ -15,10 +15,11 @@ export const ADMIN_LINKS = [
   { to: '/admin/categories', label: 'Categories' },
   { to: '/admin/styles', label: 'Styles' },
   { to: '/admin/orders', label: 'Orders' },
+  { to: '/admin/notifications', label: 'Notifications' },
+  { to: '/admin/reviews', label: 'Reviews' },
   { to: '/admin/users', label: 'Users' },
 ];
 
-// Links shown in the account menu of the store header
 export const accountLinks = (user) =>
   user.role === 'ADMIN'
     ? [{ to: '/admin', label: 'Admin dashboard' }, { to: '/profile', label: 'Profile' }]

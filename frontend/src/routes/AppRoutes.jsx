@@ -36,7 +36,8 @@ import StyleGuidePage from '../pages/StyleGuidePage.jsx';
 import VerifyEmailPage from '../pages/VerifyEmailPage.jsx';
 import GuestOnly from './GuestOnly.jsx';
 import RequireRole from './RequireRole.jsx';
-
+import AdminNotificationsPage from '../pages/admin/AdminNotificationsPage.jsx';
+import AdminReviewsPage from '../pages/admin/AdminReviewsPage.jsx';
 const CUSTOMER_ONLY = ['CUSTOMER'];
 const ADMIN_ONLY = ['ADMIN'];
 
@@ -89,6 +90,8 @@ export default function AppRoutes() {
           <Route path="styles" element={<AdminStylesPage />} />
           <Route path="orders" element={<AdminOrdersPage />} />
           <Route path="orders/:id" element={<AdminOrderDetailPage />} />
+          <Route path="notifications" element={<AdminNotificationsPage />} />
+          <Route path="reviews" element={<AdminReviewsPage />} />
           <Route path="users" element={<AdminUsersPage />} />
           <Route path="users/:id" element={<AdminUserDetailPage />} />
           <Route path="*" element={<NotFoundPage />} />
