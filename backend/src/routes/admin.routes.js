@@ -6,6 +6,7 @@ import { authenticate, requireAdmin } from '../middleware/auth.js';
 import { sendSuccess } from '../utils/response.js';
 import adminCatalogRoutes from './adminCatalog.routes.js';
 import adminOpsRoutes from './adminOps.routes.js';
+import adminEngagementRoutes from './adminEngagement.routes.js';
 
 const router = Router();
 
@@ -18,5 +19,5 @@ router.get('/ping', (req, res) => {
 
 router.use(adminOpsRoutes); // dashboard, orders, users
 router.use(adminCatalogRoutes); // products, variants, images, product styles, categories, styles
-
+router.use(adminEngagementRoutes);
 export default router;

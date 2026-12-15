@@ -8,7 +8,7 @@ import { prisma } from '../prisma/client.js';
 import { ApiError } from '../utils/ApiError.js';
 import { CUSTOMER_CANCELLABLE } from '../utils/orderStatus.js';
 import { effectivePrice, toNumber } from '../utils/pricing.js';
-
+import { createOrderNotification } from './notification.service.js';
 const TX_OPTIONS = { maxWait: 5000, timeout: 10000 };
 const MAX_ATTEMPTS = 3;
 const IMAGE_ORDER = [{ isPrimary: 'desc' }, { sortOrder: 'asc' }, { id: 'asc' }];
@@ -332,7 +332,11 @@ export async function checkout(userId, input) {
       },
       select: { id: true },
     });
-
+    await createOrderNotification(
+      tx,
+      order.id,
+      lines.map(({ item }) => ({ variantId: item.variant.id, quantity: item.quantity })),
+    );
     // 6) Clear the cart (the cart row itself stays). Only reached when everything above succeeded.
     await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
 

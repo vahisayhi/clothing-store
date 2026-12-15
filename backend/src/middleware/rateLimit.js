@@ -20,3 +20,4 @@ export const otpLimiter = rateLimit({
   legacyHeaders: false,
   handler,
 });
+
