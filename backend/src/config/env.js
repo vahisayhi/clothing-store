@@ -1,3 +1,4 @@
+
 import 'dotenv/config';
 import { z } from 'zod';
 
@@ -24,17 +25,46 @@ const schema = z
         'OTP_SECRET must be at least 32 characters. Generate one with: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))"',
       ),
     OTP_IP_LIMIT: z.preprocess(blankToUndefined, z.coerce.number().int().min(1).optional()),
-    MAIL_TRANSPORT: z.enum(['smtp', 'capture']).default('smtp'),
+
+    MAIL_TRANSPORT: z.enum(['smtp', 'gmail_api', 'capture']).default('smtp'),
+
     SMTP_HOST: optionalText,
     SMTP_PORT: z.preprocess(blankToUndefined, z.coerce.number().int().positive().optional()),
     SMTP_SECURE: z.preprocess((value) => value === 'true' || value === true, z.boolean()),
     SMTP_USER: optionalText,
     SMTP_PASS: optionalText,
     SMTP_FROM: optionalText,
+
+    GOOGLE_CLIENT_ID: optionalText,
+    GOOGLE_CLIENT_SECRET: optionalText,
+    GOOGLE_REFRESH_TOKEN: optionalText,
+    GMAIL_USER: optionalText,
   })
-  .refine((value) => !(value.NODE_ENV === 'production' && value.MAIL_TRANSPORT === 'capture'), {
-    message: 'MAIL_TRANSPORT=capture is not allowed in production.',
-    path: ['MAIL_TRANSPORT'],
+  .superRefine((value, ctx) => {
+    if (value.NODE_ENV === 'production' && value.MAIL_TRANSPORT === 'capture') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'MAIL_TRANSPORT=capture is not allowed in production.',
+        path: ['MAIL_TRANSPORT'],
+      });
+    }
+
+    if (value.MAIL_TRANSPORT === 'gmail_api') {
+      for (const key of [
+        'GOOGLE_CLIENT_ID',
+        'GOOGLE_CLIENT_SECRET',
+        'GOOGLE_REFRESH_TOKEN',
+        'GMAIL_USER',
+      ]) {
+        if (!value[key]) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `${key} is required when MAIL_TRANSPORT=gmail_api.`,
+            path: [key],
+          });
+        }
+      }
+    }
   });
 
 const parsed = schema.safeParse(process.env);

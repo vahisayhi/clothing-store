@@ -1,3 +1,4 @@
+
 import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import nodemailer from 'nodemailer';
@@ -20,8 +21,13 @@ const COPY = {
 
 export function renderOtpMail(purpose, code) {
   const copy = COPY[purpose];
+
+  if (!copy) {
+    throw new Error('Unsupported email purpose.');
+  }
+
   const text = [
-    `AICOLATE`,
+    'AICOLATE',
     '',
     copy.heading,
     copy.intro,
@@ -53,29 +59,164 @@ export function renderOtpMail(purpose, code) {
   return { subject: copy.subject, text, html };
 }
 
-const smtpConfigured = () => Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
+const smtpConfigured = () =>
+  Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
 
 let transport;
+
 function getTransport() {
   if (!transport) {
     transport = nodemailer.createTransport({
       host: env.SMTP_HOST,
       port: env.SMTP_PORT ?? 587,
       secure: env.SMTP_SECURE,
-      auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
+      auth: {
+        user: env.SMTP_USER,
+        pass: env.SMTP_PASS,
+      },
     });
   }
+
   return transport;
+}
+
+async function getGmailAccessToken() {
+  const body = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID,
+    client_secret: env.GOOGLE_CLIENT_SECRET,
+    refresh_token: env.GOOGLE_REFRESH_TOKEN,
+    grant_type: 'refresh_token',
+  });
+
+  let response;
+
+  try {
+    response = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body,
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new Error('Gmail OAuth token request could not be completed.');
+  }
+
+  if (!response.ok) {
+    throw new Error(`Gmail OAuth token request failed (${response.status}).`);
+  }
+
+  let data;
+
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error('Gmail OAuth returned an invalid response.');
+  }
+
+  if (!data.access_token) {
+    throw new Error('Gmail OAuth did not return an access token.');
+  }
+
+  return data.access_token;
+}
+
+function encodeMimeBody(value) {
+  const base64 = Buffer.from(value, 'utf8').toString('base64');
+  return base64.match(/.{1,76}/g)?.join('\r\n') ?? '';
+}
+
+function createRawEmail({ to, subject, text, html }) {
+  if (/[\r\n]/.test(to)) {
+    throw new Error('Invalid recipient email address.');
+  }
+
+  const boundary = `Aicolate_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const encodedSubject = Buffer.from(subject, 'utf8').toString('base64');
+
+  const mime = [
+    `From: Aicolate <${env.GMAIL_USER}>`,
+    `To: ${to}`,
+    `Subject: =?UTF-8?B?${encodedSubject}?=`,
+    'MIME-Version: 1.0',
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    '',
+    `--${boundary}`,
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encodeMimeBody(text),
+    `--${boundary}`,
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encodeMimeBody(html),
+    `--${boundary}--`,
+    '',
+  ].join('\r\n');
+
+  return Buffer.from(mime, 'utf8').toString('base64url');
+}
+
+async function sendWithGmailApi({ to, subject, text, html }) {
+  const accessToken = await getGmailAccessToken();
+
+  const raw = createRawEmail({ to, subject, text, html });
+
+  let response;
+
+  try {
+    response = await fetch(
+      'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ raw }),
+        signal: AbortSignal.timeout(15000),
+      },
+    );
+  } catch {
+    throw new Error('Gmail API request could not be completed.');
+  }
+
+  if (!response.ok) {
+    throw new Error(`Gmail API send failed (${response.status}).`);
+  }
 }
 
 export async function sendOtpMail({ to, purpose, code }) {
   if (env.MAIL_TRANSPORT === 'capture') {
     await mkdir(path.dirname(CAPTURE_FILE), { recursive: true });
-    await appendFile(CAPTURE_FILE, `${JSON.stringify({ to, purpose, code, at: new Date().toISOString() })}\n`);
+
+    await appendFile(
+      CAPTURE_FILE,
+      `${JSON.stringify({
+        to,
+        purpose,
+        code,
+        at: new Date().toISOString(),
+      })}\n`,
+    );
+
     return;
   }
 
   const message = renderOtpMail(purpose, code);
+
+  if (env.MAIL_TRANSPORT === 'gmail_api') {
+    await sendWithGmailApi({
+      to,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+    });
+
+    return;
+  }
 
   if (smtpConfigured()) {
     await getTransport().sendMail({
@@ -85,11 +226,14 @@ export async function sendOtpMail({ to, purpose, code }) {
       text: message.text,
       html: message.html,
     });
+
     return;
   }
 
   if (!env.isProduction) {
-    console.log(`[dev mail] SMTP is not configured. ${message.subject} for ${to}: ${code}`);
+    console.log(
+      `[dev mail] SMTP is not configured. ${message.subject} for ${to}: ${code}`,
+    );
     return;
   }
 
